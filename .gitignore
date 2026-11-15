@@ -1,0 +1,9 @@
+
+.env
+
+build/
+
+*.user
+
+CMakeLists.txt.user
+
