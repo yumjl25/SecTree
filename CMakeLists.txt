@@ -12,6 +12,7 @@ add_executable(sectree
     src/main.cpp
     src/data/database.cpp
     src/data/node_repository.cpp
+    src/services/node_service.cpp
     src/ui/main_window.cpp
 )
 target_include_directories(sectree PRIVATE src)

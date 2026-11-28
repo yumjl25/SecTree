@@ -1,4 +1,3 @@
--- Пользователи (автор)
 CREATE TABLE users (
     id              SERIAL PRIMARY KEY,
     login           VARCHAR(64) NOT NULL UNIQUE,
@@ -10,7 +9,6 @@ CREATE TABLE users (
     created_at      TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Узлы дерева: section, subsection, article
 CREATE TABLE nodes (
     id         SERIAL PRIMARY KEY,
     parent_id  INTEGER REFERENCES nodes(id) ON DELETE CASCADE,
@@ -22,11 +20,9 @@ CREATE TABLE nodes (
     node_hash  CHAR(64)
 );
 
--- Одинаковых названий у одного родителя быть не может
 CREATE UNIQUE INDEX nodes_unique_title
     ON nodes (COALESCE(parent_id, 0), lower(title));
 
--- Тексты статей и данные для полнотекстового поиска
 CREATE TABLE articles (
     node_id         INTEGER PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
     content         TEXT NOT NULL DEFAULT '',
@@ -36,7 +32,6 @@ CREATE TABLE articles (
 );
 CREATE INDEX articles_search_idx ON articles USING GIN (search_vector);
 
--- Журнал аудита (только добавление записей)
 CREATE TABLE audit_log (
     id         BIGSERIAL PRIMARY KEY,
     event_time TIMESTAMP NOT NULL DEFAULT now(),

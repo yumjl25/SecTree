@@ -1,0 +1,15 @@
+#pragma once
+#include "data/node_repository.h"
+
+class NodeService{
+private:
+    NodeRepository repository;
+    void validateNode(const Node& node, const QString& content) const;
+public:
+    QVector<Node> loadAll() const;
+    QString articleText(int nodeId) const;
+    int addNode(Node node, const QString& content);
+    void editNode(Node node, const QString& content);
+    void removeNode(int nodeId);
+    void moveNode(int nodeId, std::optional<int> parentId);
+};

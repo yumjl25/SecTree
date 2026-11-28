@@ -29,3 +29,12 @@ inline QString nodeTypeRussian(NodeType t){
     }
     return QString();
 }
+
+inline QString nodeTypeToDb(NodeType t){
+    switch(t){
+        case NodeType::Section: return "section";
+        case NodeType::Subsection: return "subsection";
+        case NodeType::Article: return "article";
+    }
+    return QString();
+}
