@@ -1,0 +1,31 @@
+#pragma once
+#include <QString>
+#include <optional>
+
+enum class NodeType{
+    Section,
+    Subsection,
+    Article
+};
+
+struct Node{
+    int id = 0;
+    std::optional<int> parentId;
+    NodeType type = NodeType::Section;
+    QString title;
+};
+
+inline NodeType nodeTypeFromDb(const QString& s){
+    if (s == "subsection") return NodeType::Subsection;
+    if (s == "article") return NodeType::Article;
+    return NodeType::Section;
+}
+
+inline QString nodeTypeRussian(NodeType t){
+    switch(t){
+        case NodeType::Section: return "Раздел";
+        case NodeType::Subsection: return "Подраздел";
+        case NodeType::Article: return "Статья";
+    }
+    return QString();
+}
