@@ -17,6 +17,7 @@ private slots:
     void onAddNode();
     void onEditNode();
     void onDeleteNode();
+    void onMoveNode();
 
 private:
     void loadTree();

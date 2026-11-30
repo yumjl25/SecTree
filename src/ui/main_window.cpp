@@ -45,6 +45,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     toolbar->addAction("Изменить",
         this, &MainWindow::onEditNode);
 
+    toolbar->addAction("Переместить",
+        this, &MainWindow::onMoveNode);
+
     toolbar->addAction("Удалить",
         this, &MainWindow::onDeleteNode);
 
@@ -65,8 +68,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
 
 
-void MainWindow::loadTree()
-{
+void MainWindow::loadTree(){
     m_tree->clear();
     const QVector<Node> nodes = m_service.loadAll();
 
@@ -270,5 +272,57 @@ void MainWindow::onDeleteNode(){
     catch (const std::exception& e) {
         QMessageBox::warning(this, "Ошибка",
             QString::fromUtf8(e.what()));
+    }
+}
+
+void MainWindow::onMoveNode(){
+    int id = selectedId();
+    if (id == 0) {
+        QMessageBox::warning(this, "Ошибка", "Выберите узел");
+        return;
+    }
+
+    try{
+        QVector<Node> nodes = m_service.loadAll();
+        QStringList titles;
+        QVector<std::optional<int>> parentIds;
+
+        titles.append("Корень дерева");
+        parentIds.append(std::nullopt);
+
+        for (const Node& node : nodes){
+            if (node.id == id)
+                continue;
+
+            if (node.type == NodeType::Article)
+                continue;
+
+            titles.append(node.title + " (ID: " + QString::number(node.id) + ")");
+
+            parentIds.append(node.id);
+        }
+
+        bool ok;
+
+        QString selected = QInputDialog::getItem(this, "Перемещение узла", "Новый родительский узел:", titles, 0, false, &ok);
+
+        if (!ok)
+            return;
+
+        int index = titles.indexOf(selected);
+
+        if (index < 0)
+            return;
+
+        m_service.moveNode(id, parentIds[index]);
+
+        loadTree();
+
+        statusBar()->showMessage(
+            "Узел перемещён", 5000
+        );
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }

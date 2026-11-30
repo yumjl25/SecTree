@@ -18,8 +18,7 @@ static QVariant parentValue(const Node& node){
     return QVariant();
 }
 
-QVector<Node> NodeRepository::loadAll() const
-{
+QVector<Node> NodeRepository::loadAll() const {
     QVector<Node> result;
     QSqlQuery q;
 
