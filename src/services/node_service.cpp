@@ -120,3 +120,8 @@ void NodeService::moveNode(int nodeId, std::optional<int> parentId){
     throw std::runtime_error("Узел не найден");
 }
 
+QVector<int> NodeService::searchNodes(const QString& text) const {
+    if (text.trimmed().isEmpty())
+        return {};
+    return repository.searchNodes(text.trimmed());
+}

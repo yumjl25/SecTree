@@ -12,4 +12,5 @@ public:
     void editNode(Node node, const QString& content);
     void removeNode(int nodeId);
     void moveNode(int nodeId, std::optional<int> parentId);
+    QVector<int> searchNodes(const QString& text) const;
 };

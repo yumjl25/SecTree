@@ -185,3 +185,29 @@ void NodeRepository::deleteNode(int nodeId){
         throw;
     }
 }
+
+QVector<int> NodeRepository::searchNodes(const QString& text) const {
+    QVector<int> result;
+    QSqlQuery q;
+
+    q.prepare(
+        "SELECT n.id FROM nodes n "
+        "LEFT JOIN articles a ON a.node_id = n.id "
+        "WHERE n.title ILIKE :title "
+        "OR a.content ILIKE :content "
+        "ORDER BY n.id"
+    );
+
+    QString pattern = "%" + text + "%";
+
+    q.bindValue(":title", pattern);
+    q.bindValue(":content", pattern);
+
+    execute(q);
+
+    while (q.next()){
+        result.push_back(q.value(0).toInt());
+    }
+
+    return result;
+}

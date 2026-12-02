@@ -10,6 +10,12 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QLineEdit>
+#include <QVBoxLayout>
+#include <QPushButton>
+#include <QHBoxLayout>
+#include <QSet>
+#include <QTreeWidgetItemIterator>
+#include <QComboBox>
 #include <exception>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -20,12 +26,58 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_tree = new QTreeWidget;
     m_tree->setHeaderLabels({"Название", "Тип"});
     m_tree->setColumnWidth(0, 260);
+    m_tree->setSortingEnabled(true);
+    m_tree->sortItems(0, Qt::AscendingOrder);
 
     m_view = new QTextBrowser;
     m_view->setPlaceholderText("Выберите статью в дереве слева");
 
     auto *splitter = new QSplitter;
-    splitter->addWidget(m_tree);
+    m_search = new QLineEdit;
+    m_search->setPlaceholderText("Поиск по базе знаний...");
+    m_search->setClearButtonEnabled(true);
+
+    auto *searchButton = new QPushButton("Найти");
+
+    auto *searchLayout = new QHBoxLayout;
+    searchLayout->addWidget(m_search);
+    searchLayout->addWidget(searchButton);
+
+    auto *leftPanel = new QWidget;
+    auto *leftLayout = new QVBoxLayout(leftPanel);
+    
+
+    leftLayout->addLayout(searchLayout);
+    m_filter = new QComboBox;
+
+    m_filter->addItems({
+        "Все узлы",
+        "Разделы",
+        "Подразделы",
+        "Статьи"
+    });
+
+    leftLayout->addWidget(m_filter);
+
+    connect(m_filter, &QComboBox::currentIndexChanged,
+            this, [this](int) {
+        onSearch();
+    });
+    leftLayout->addWidget(m_tree);
+
+    splitter->addWidget(leftPanel);
+
+    connect(searchButton, &QPushButton::clicked,
+            this, &MainWindow::onSearch);
+
+    connect(m_search, &QLineEdit::returnPressed,
+            this, &MainWindow::onSearch);
+
+    connect(m_search, &QLineEdit::textChanged,
+            this, [this](const QString& text) {
+        if (text.trimmed().isEmpty())
+            onSearch();
+    });
     splitter->addWidget(m_view);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({430, 470});
@@ -67,7 +119,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 }
 
 
-
 void MainWindow::loadTree(){
     m_tree->clear();
     const QVector<Node> nodes = m_service.loadAll();
@@ -88,6 +139,7 @@ void MainWindow::loadTree(){
             items[*n.parentId]->addChild(items[n.id]);
     }
     m_tree->expandAll();
+    onSearch();
 }
 
 void MainWindow::onSelectionChanged(){
@@ -324,5 +376,80 @@ void MainWindow::onMoveNode(){
     }
     catch (const std::exception& e){
         QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
+    }
+}
+
+void MainWindow::onSearch(){
+    try {
+        QString text = m_search->text().trimmed();
+        int filter = m_filter->currentIndex();
+
+        QSet<int> matchedIds;
+        QSet<int> visibleIds;
+
+        if (!text.isEmpty()) {
+            QVector<int> found = m_service.searchNodes(text);
+
+            for (int id : found)
+                matchedIds.insert(id);
+        }
+
+        int count = 0;
+
+        QTreeWidgetItemIterator it(m_tree);
+
+        while (*it) {
+            QTreeWidgetItem *item = *it;
+
+            int id = item->data(0, Qt::UserRole).toInt();
+            int type = item->data(1, Qt::UserRole).toInt();
+
+            bool matchesSearch =
+                text.isEmpty() || matchedIds.contains(id);
+
+            bool matchesType =
+                filter == 0 || type == filter - 1;
+
+            if (matchesSearch && matchesType) {
+                ++count;
+                visibleIds.insert(id);
+
+                QTreeWidgetItem *parent = item->parent();
+
+                while (parent) {
+                    visibleIds.insert(
+                        parent->data(0, Qt::UserRole).toInt()
+                    );
+
+                    parent = parent->parent();
+                }
+            }
+
+            ++it;
+        }
+
+        QTreeWidgetItemIterator current(m_tree);
+
+        while (*current) {
+            QTreeWidgetItem *item = *current;
+
+            int id = item->data(0, Qt::UserRole).toInt();
+
+            item->setHidden(!visibleIds.contains(id));
+
+            ++current;
+        }
+
+        m_tree->clearSelection();
+        m_view->clear();
+        m_tree->expandAll();
+
+        statusBar()->showMessage(
+            "Найдено узлов: " + QString::number(count)
+        );
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(this, "Ошибка",
+            QString::fromUtf8(e.what()));
     }
 }

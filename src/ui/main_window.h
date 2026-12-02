@@ -5,6 +5,8 @@
 
 class QTreeWidget;
 class QTextBrowser;
+class QLineEdit;
+class QComboBox;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -18,6 +20,7 @@ private slots:
     void onEditNode();
     void onDeleteNode();
     void onMoveNode();
+    void onSearch();
 
 private:
     void loadTree();
@@ -26,4 +29,6 @@ private:
     NodeService m_service;
     QTreeWidget *m_tree;
     QTextBrowser *m_view;
+    QLineEdit *m_search;
+    QComboBox *m_filter;
 };
