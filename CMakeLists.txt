@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Sql Network)
 
 add_executable(sectree
     src/main.cpp
@@ -15,10 +15,11 @@ add_executable(sectree
     src/data/node_repository.cpp
     src/services/node_service.cpp
     src/ui/main_window.cpp
+    src/crypto/password.cpp
 )
 
 target_include_directories(sectree PRIVATE src)
-target_link_libraries(sectree PRIVATE Qt6::Widgets Qt6::Sql)
+target_link_libraries(sectree PRIVATE Qt6::Widgets Qt6::Sql Qt6::Network)
 
 add_custom_target(copy_queries ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
