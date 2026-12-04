@@ -1,4 +1,6 @@
 #include "node_repository.h"
+#include "sql_loader.h"
+
 #include <QSqlQuery>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -7,7 +9,17 @@
 
 static void execute(QSqlQuery& q){
     if (!q.exec()){
-        throw std::runtime_error(q.lastError().text().toStdString());
+        throw std::runtime_error(
+            q.lastError().text().toStdString()
+        );
+    }
+}
+
+static void prepareQuery(QSqlQuery& q, const QString& filename){
+    if (!q.prepare(loadSql(filename))){
+        throw std::runtime_error(
+            q.lastError().text().toStdString()
+        );
     }
 }
 
@@ -15,6 +27,7 @@ static QVariant parentValue(const Node& node){
     if (node.parentId.has_value()){
         return QVariant(node.parentId.value());
     }
+
     return QVariant();
 }
 
@@ -22,30 +35,42 @@ QVector<Node> NodeRepository::loadAll() const {
     QVector<Node> result;
     QSqlQuery q;
 
-    q.prepare("SELECT id, parent_id, node_type, title FROM nodes ORDER BY id");
+    prepareQuery(q, "load_nodes.sql");
     execute(q);
 
     while (q.next()) {
         Node n;
+
         n.id = q.value(0).toInt();
+
         if (!q.value(1).isNull())
             n.parentId = q.value(1).toInt();
+
         n.type = nodeTypeFromDb(q.value(2).toString());
         n.title = q.value(3).toString();
+
         result.push_back(n);
     }
+
     return result;
 }
 
 QString NodeRepository::articleText(int nodeId) const {
     QSqlQuery q;
-    q.prepare("SELECT content FROM articles WHERE node_id = :id");
+
+    prepareQuery(q, "article_text.sql");
+
     q.bindValue(":id", nodeId);
+
     execute(q);
+
     return q.next() ? q.value(0).toString() : QString();
 }
 
-int NodeRepository::insertNode(const Node& node, const QString& content){
+int NodeRepository::insertNode(
+    const Node& node,
+    const QString& content)
+{
     QSqlDatabase db = QSqlDatabase::database();
 
     if (!db.transaction())
@@ -56,12 +81,7 @@ int NodeRepository::insertNode(const Node& node, const QString& content){
     try {
         QSqlQuery q;
 
-        q.prepare(
-            "INSERT INTO nodes "
-            "(parent_id, node_type, title) "
-            "VALUES (:parent, :type, :title) "
-            "RETURNING id"
-        );
+        prepareQuery(q, "insert_node.sql");
 
         q.bindValue(":parent", parentValue(node));
         q.bindValue(":type", nodeTypeToDb(node.type));
@@ -78,10 +98,7 @@ int NodeRepository::insertNode(const Node& node, const QString& content){
         q.finish();
 
         if (node.type == NodeType::Article) {
-            q.prepare(
-                "INSERT INTO articles (node_id, content) "
-                "VALUES (:id, :content)"
-            );
+            prepareQuery(q, "insert_article.sql");
 
             q.bindValue(":id", id);
             q.bindValue(":content", content);
@@ -102,7 +119,10 @@ int NodeRepository::insertNode(const Node& node, const QString& content){
     }
 }
 
-void NodeRepository::updateNode(const Node& node, const QString& content){
+void NodeRepository::updateNode(
+    const Node& node,
+    const QString& content)
+{
     QSqlDatabase db = QSqlDatabase::database();
 
     if (!db.transaction())
@@ -113,13 +133,7 @@ void NodeRepository::updateNode(const Node& node, const QString& content){
     try {
         QSqlQuery q;
 
-        q.prepare(
-            "UPDATE nodes SET "
-            "title = :title, "
-            "parent_id = :parent, "
-            "updated_at = now() "
-            "WHERE id = :id"
-        );
+        prepareQuery(q, "update_node.sql");
 
         q.bindValue(":title", node.title);
         q.bindValue(":parent", parentValue(node));
@@ -131,10 +145,7 @@ void NodeRepository::updateNode(const Node& node, const QString& content){
             throw std::runtime_error("Узел не найден");
 
         if (node.type == NodeType::Article) {
-            q.prepare(
-                "UPDATE articles SET content = :content "
-                "WHERE node_id = :id"
-            );
+            prepareQuery(q, "update_article.sql");
 
             q.bindValue(":content", content);
             q.bindValue(":id", node.id);
@@ -142,7 +153,9 @@ void NodeRepository::updateNode(const Node& node, const QString& content){
             execute(q);
 
             if (q.numRowsAffected() == 0)
-                throw std::runtime_error("Текст статьи не найден");
+                throw std::runtime_error(
+                    "Текст статьи не найден"
+                );
         }
 
         if (!db.commit())
@@ -167,7 +180,8 @@ void NodeRepository::deleteNode(int nodeId){
     try {
         QSqlQuery q;
 
-        q.prepare("DELETE FROM nodes WHERE id = :id");
+        prepareQuery(q, "delete_node.sql");
+
         q.bindValue(":id", nodeId);
 
         execute(q);
@@ -186,17 +200,13 @@ void NodeRepository::deleteNode(int nodeId){
     }
 }
 
-QVector<int> NodeRepository::searchNodes(const QString& text) const {
+QVector<int> NodeRepository::searchNodes(
+    const QString& text) const
+{
     QVector<int> result;
     QSqlQuery q;
 
-    q.prepare(
-        "SELECT n.id FROM nodes n "
-        "LEFT JOIN articles a ON a.node_id = n.id "
-        "WHERE n.title ILIKE :title "
-        "OR a.content ILIKE :content "
-        "ORDER BY n.id"
-    );
+    prepareQuery(q, "search_nodes.sql");
 
     QString pattern = "%" + text + "%";
 
@@ -205,7 +215,7 @@ QVector<int> NodeRepository::searchNodes(const QString& text) const {
 
     execute(q);
 
-    while (q.next()){
+    while (q.next()) {
         result.push_back(q.value(0).toInt());
     }
 

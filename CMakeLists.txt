@@ -11,9 +11,19 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 add_executable(sectree
     src/main.cpp
     src/data/database.cpp
+    src/data/sql_loader.cpp
     src/data/node_repository.cpp
     src/services/node_service.cpp
     src/ui/main_window.cpp
 )
+
 target_include_directories(sectree PRIVATE src)
 target_link_libraries(sectree PRIVATE Qt6::Widgets Qt6::Sql)
+
+add_custom_target(copy_queries ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/queries"
+        "${CMAKE_CURRENT_BINARY_DIR}/queries"
+)
+
+add_dependencies(sectree copy_queries)
