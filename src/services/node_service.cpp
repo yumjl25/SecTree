@@ -30,6 +30,20 @@ void NodeService::validateNode(const Node& node, const QString& content) const {
         throw std::runtime_error("Размер статьи превышает 1 МБ");
     }
 
+    if (node.sourceFilename.toUcs4().size() > 255){
+        throw std::runtime_error(
+            "Слишком длинное имя исходного файла"
+        );
+    }
+
+    if (node.type != NodeType::Article &&
+        !node.sourceFilename.isEmpty())
+    {
+        throw std::runtime_error(
+            "Файл можно прикрепить только к статье"
+        );
+    }
+
     QVector<Node> nodes = repository.loadAll();
     QHash<int, Node> byId;
 
@@ -134,4 +148,79 @@ QVector<int> NodeService::searchNodes(const QString& text) const {
     if (text.trimmed().isEmpty())
         return {};
     return repository.searchNodes(text.trimmed());
+}
+
+void NodeService::collectSummary(
+    int nodeId,
+    int depth,
+    const QVector<Node>& nodes,
+    SectionSummary& summary) const
+{
+    if (depth > summary.maxDepth)
+        summary.maxDepth = depth;
+
+    for (const Node& node : nodes){
+        if (node.id == nodeId){
+            if (node.type == NodeType::Subsection){
+                ++summary.subsectionCount;
+            }
+
+            if (node.type == NodeType::Article){
+                ++summary.articleCount;
+
+                summary.textLength +=
+                    repository.articleText(node.id)
+                        .toUcs4().size();
+            }
+
+            break;
+        }
+    }
+
+    for (const Node& node : nodes){
+        if (node.parentId.has_value() &&
+            node.parentId.value() == nodeId)
+        {
+            collectSummary(
+                node.id,
+                depth + 1,
+                nodes,
+                summary
+            );
+        }
+    }
+}
+
+KnowledgeSummary NodeService::getSummary() const{
+    QVector<Node> nodes = repository.loadAll();
+
+    KnowledgeSummary result;
+
+    result.totalNodes = nodes.size();
+
+    for (const Node& node : nodes){
+        if (node.type != NodeType::Section ||
+            node.parentId.has_value())
+        {
+            continue;
+        }
+
+        SectionSummary section;
+
+        section.title = node.title;
+
+        collectSummary(
+            node.id,
+            1,
+            nodes,
+            section
+        );
+
+        if (section.maxDepth > result.maxDepth)
+            result.maxDepth = section.maxDepth;
+
+        result.sections.append(section);
+    }
+
+    return result;
 }

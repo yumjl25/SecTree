@@ -48,6 +48,7 @@ QVector<Node> NodeRepository::loadAll() const {
 
         n.type = nodeTypeFromDb(q.value(2).toString());
         n.title = q.value(3).toString();
+        n.sourceFilename = q.value(4).toString();
 
         result.push_back(n);
     }
@@ -97,11 +98,18 @@ int NodeRepository::insertNode(
         int id = q.value(0).toInt();
         q.finish();
 
-        if (node.type == NodeType::Article) {
+        if (node.type == NodeType::Article){
             prepareQuery(q, "insert_article.sql");
 
             q.bindValue(":id", id);
             q.bindValue(":content", content);
+
+            q.bindValue(
+                ":source_filename",
+                node.sourceFilename.isEmpty()
+                    ? QVariant()
+                    : QVariant(node.sourceFilename)
+            );
 
             execute(q);
         }
@@ -144,11 +152,18 @@ void NodeRepository::updateNode(
         if (q.numRowsAffected() == 0)
             throw std::runtime_error("Узел не найден");
 
-        if (node.type == NodeType::Article) {
+        if (node.type == NodeType::Article){
             prepareQuery(q, "update_article.sql");
 
             q.bindValue(":content", content);
             q.bindValue(":id", node.id);
+
+            q.bindValue(
+                ":source_filename",
+                node.sourceFilename.isEmpty()
+                    ? QVariant()
+                    : QVariant(node.sourceFilename)
+            );
 
             execute(q);
 

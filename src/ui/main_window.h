@@ -4,6 +4,7 @@
 #include "services/node_service.h"
 #include "services/auth_service.h"
 #include "model/user_role.h"
+#include "services/export_service.h"
 
 class QTreeWidget;
 class QTextBrowser;
@@ -24,6 +25,9 @@ private slots:
     void onMoveNode();
     void onSearch();
     void onChangePassword();
+    void onSummary();
+    void onExportSection();
+    void onOpenExport();
 
 private:
     void loadTree();
@@ -39,4 +43,6 @@ private:
     QTextBrowser* m_view;
     QLineEdit* m_search;
     QComboBox* m_filter;
+    bool inputArticleContent(Node& node, QString& content);
+    ExportService m_export;
 };

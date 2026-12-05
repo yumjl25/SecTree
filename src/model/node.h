@@ -13,6 +13,7 @@ struct Node{
     std::optional<int> parentId;
     NodeType type = NodeType::Section;
     QString title;
+    QString sourceFilename;
 };
 
 inline NodeType nodeTypeFromDb(const QString& s){

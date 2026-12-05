@@ -17,8 +17,16 @@
 #include <QTreeWidgetItemIterator>
 #include <QComboBox>
 #include <exception>
+#include <QDialog>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QLabel>
+#include <QFileDialog>
+#include "utils/text_loader.h"
+#include <QJsonObject>
+#include <QJsonArray>
 
-MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : QMainWindow(parent), m_role(role), m_login(login), m_service(role){
+MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : QMainWindow(parent), m_role(role), m_login(login), m_service(role), m_export(role){
     QString roleName =
         m_role == UserRole::Author
             ? "Автор"
@@ -118,6 +126,16 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
             this, &MainWindow::onDeleteNode
         );
 
+        toolbar->addAction(
+            "Экспорт раздела",
+            this, &MainWindow::onExportSection
+        );
+
+        toolbar->addAction(
+            "Открыть файл",
+            this, &MainWindow::onOpenExport
+        );
+
         toolbar->addSeparator();
 
         toolbar->addAction(
@@ -138,6 +156,10 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
         }
     });
     toolbar->addAction(
+        "Сводка",
+        this, &MainWindow::onSummary
+    );
+    toolbar->addAction(
         "Выход",
         this, &QWidget::close
     );
@@ -155,6 +177,7 @@ void MainWindow::loadTree(){
             QStringList{n.title, nodeTypeRussian(n.type)});
         item->setData(0, Qt::UserRole, n.id);
         item->setData(1, Qt::UserRole, static_cast<int>(n.type));
+        item->setData(0, Qt::UserRole + 1, n.sourceFilename);
         items.insert(n.id, item);
     }
 
@@ -179,9 +202,23 @@ void MainWindow::onSelectionChanged(){
     const int id = item->data(0, Qt::UserRole).toInt();
     const auto type = static_cast<NodeType>(item->data(1, Qt::UserRole).toInt());
 
-    if (type == NodeType::Article) {
-        m_view->setPlainText(item->text(0) + "\n\n" + m_service.articleText(id));
-    } else {
+    if (type == NodeType::Article){
+        QString text = item->text(0) + "\n\n";
+
+        QString filename = item->data(
+            0, Qt::UserRole + 1
+        ).toString();
+
+        if (!filename.isEmpty()){
+            text += "Исходный файл: " +
+                    filename + "\n\n";
+        }
+
+        text += m_service.articleText(id);
+
+        m_view->setPlainText(text);
+    }
+    else {
         m_view->clear();
     }
 }
@@ -236,13 +273,8 @@ void MainWindow::onAddNode(){
 
     QString content;
 
-    if (node.type == NodeType::Article) {
-        content = QInputDialog::getMultiLineText(
-            this, "Новая статья",
-            "Текст статьи:", QString(), &ok
-        );
-
-        if (!ok)
+    if (node.type == NodeType::Article){
+        if (!inputArticleContent(node, content))
             return;
     }
 
@@ -289,16 +321,10 @@ void MainWindow::onEditNode(){
 
             QString content;
 
-            if (node.type == NodeType::Article) {
-                content =
-                    QInputDialog::getMultiLineText(
-                        this, "Редактирование статьи",
-                        "Текст статьи:",
-                        m_service.articleText(id),
-                        &ok
-                    );
+            if (node.type == NodeType::Article){
+                content = m_service.articleText(id);
 
-                if (!ok)
+                if (!inputArticleContent(node, content))
                     return;
             }
 
@@ -540,6 +566,436 @@ void MainWindow::onChangePassword(){
         QMessageBox::warning(
             this,
             "Ошибка",
+            QString::fromUtf8(e.what())
+        );
+    }
+}
+
+void MainWindow::onSummary(){
+    try {
+        KnowledgeSummary summary =
+            m_service.getSummary();
+
+        QDialog dialog(this);
+
+        dialog.setWindowTitle(
+            "Сводка по базе знаний"
+        );
+
+        dialog.resize(800, 400);
+
+        auto* layout = new QVBoxLayout(&dialog);
+
+        auto* table = new QTableWidget(&dialog);
+
+        table->setColumnCount(5);
+
+        table->setHorizontalHeaderLabels({
+            "Раздел",
+            "Подразделы",
+            "Статьи",
+            "Символы",
+            "Глубина"
+        });
+
+        table->setRowCount(
+            summary.sections.size()
+        );
+
+        for (int i = 0;
+             i < summary.sections.size();
+             ++i)
+        {
+            const SectionSummary& s =
+                summary.sections[i];
+
+            table->setItem(i, 0,
+                new QTableWidgetItem(s.title));
+
+            table->setItem(i, 1,
+                new QTableWidgetItem(
+                    QString::number(s.subsectionCount)));
+
+            table->setItem(i, 2,
+                new QTableWidgetItem(
+                    QString::number(s.articleCount)));
+
+            table->setItem(i, 3,
+                new QTableWidgetItem(
+                    QString::number(s.textLength)));
+
+            table->setItem(i, 4,
+                new QTableWidgetItem(
+                    QString::number(s.maxDepth)));
+        }
+
+        table->setEditTriggers(
+            QAbstractItemView::NoEditTriggers
+        );
+
+        table->horizontalHeader()
+            ->setSectionResizeMode(QHeaderView::Stretch);
+
+        layout->addWidget(table);
+
+        auto* totalLabel = new QLabel(
+            "Всего узлов: " +
+            QString::number(summary.totalNodes) +
+            "\nМаксимальная глубина: " +
+            QString::number(summary.maxDepth),
+            &dialog
+        );
+
+        layout->addWidget(totalLabel);
+
+        auto* closeButton =
+            new QPushButton("Закрыть", &dialog);
+
+        layout->addWidget(closeButton);
+
+        connect(
+            closeButton,
+            &QPushButton::clicked,
+            &dialog,
+            &QDialog::accept
+        );
+
+        dialog.exec();
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка",
+            QString::fromUtf8(e.what())
+        );
+    }
+}
+
+bool MainWindow::inputArticleContent(
+    Node& node,
+    QString& content)
+{
+    bool ok;
+
+    QStringList methods = {
+        "Ввести текст вручную",
+        "Загрузить из TXT-файла"
+    };
+
+    QString method = QInputDialog::getItem(
+        this,
+        "Содержимое статьи",
+        "Способ заполнения:",
+        methods,
+        0,
+        false,
+        &ok
+    );
+
+    if (!ok)
+        return false;
+
+    if (method == methods[0]){
+        QString text = QInputDialog::getMultiLineText(
+            this,
+            "Текст статьи",
+            "Введите текст:",
+            content,
+            &ok
+        );
+
+        if (!ok)
+            return false;
+
+        content = text;
+
+        return true;
+    }
+
+    QString path = QFileDialog::getOpenFileName(
+        this,
+        "Выберите текстовый файл",
+        QString(),
+        "Текстовые файлы (*.txt *.TXT)"
+    );
+
+    if (path.isEmpty())
+        return false;
+
+    try {
+        TextFile file = loadTextFile(path);
+
+        content = file.content;
+        node.sourceFilename = file.filename;
+
+        return true;
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка загрузки файла",
+            QString::fromUtf8(e.what())
+        );
+
+        return false;
+    }
+}
+
+void MainWindow::onExportSection(){
+    int id = selectedId();
+
+    if (id <= 0){
+        QMessageBox::warning(
+            this,
+            "Экспорт",
+            "Выберите раздел для экспорта"
+        );
+
+        return;
+    }
+
+    auto* item = m_tree->currentItem();
+
+    NodeType type = static_cast<NodeType>(
+        item->data(1, Qt::UserRole).toInt()
+    );
+
+    if (type != NodeType::Section){
+        QMessageBox::warning(
+            this,
+            "Экспорт",
+            "Для экспорта необходимо выбрать раздел"
+        );
+
+        return;
+    }
+
+    QString path = QFileDialog::getSaveFileName(
+        this,
+        "Экспорт раздела",
+        item->text(0) + ".sectree",
+        "Файлы SecTree (*.sectree)"
+    );
+
+    if (path.isEmpty())
+        return;
+
+    if (!path.endsWith(
+            ".sectree", Qt::CaseInsensitive))
+    {
+        path += ".sectree";
+    }
+
+    try {
+        m_export.exportSection(id, path);
+
+        QMessageBox::information(
+            this,
+            "Экспорт",
+            "Раздел успешно экспортирован"
+        );
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка экспорта",
+            QString::fromUtf8(e.what())
+        );
+    }
+}
+
+void MainWindow::onOpenExport(){
+    QString path = QFileDialog::getOpenFileName(
+        this,
+        "Открытие файла SecTree",
+        QString(),
+        "Файлы SecTree (*.sectree)"
+    );
+
+    if (path.isEmpty())
+        return;
+
+    try {
+        QJsonObject data =
+            m_export.openExport(path);
+
+        QJsonArray nodes =
+            data["nodes"].toArray();
+
+        QDialog dialog(this);
+
+        dialog.setWindowTitle(
+            "SecTree — просмотр экспортированного раздела"
+        );
+
+        dialog.resize(900, 550);
+
+        auto* layout = new QVBoxLayout(&dialog);
+
+        auto* label = new QLabel(
+            "Контрольная сумма совпадает. "
+            "Режим просмотра.",
+            &dialog
+        );
+
+        layout->addWidget(label);
+
+        auto* splitter = new QSplitter(&dialog);
+
+        auto* tree = new QTreeWidget(splitter);
+        auto* view = new QTextBrowser(splitter);
+
+        tree->setHeaderLabels({
+            "Название",
+            "Тип"
+        });
+
+        tree->setColumnWidth(0, 240);
+
+        view->setPlaceholderText(
+            "Выберите статью"
+        );
+
+        splitter->addWidget(tree);
+        splitter->addWidget(view);
+
+        splitter->setSizes({400, 500});
+
+        layout->addWidget(splitter);
+
+        QHash<int, QTreeWidgetItem*> items;
+
+        for (const QJsonValue& value : nodes){
+            QJsonObject node = value.toObject();
+
+            int id = node["id"].toInt();
+
+            auto* item = new QTreeWidgetItem();
+
+            item->setText(
+                0,
+                node["title"].toString()
+            );
+
+            NodeType type = nodeTypeFromDb(
+                node["type"].toString()
+            );
+
+            item->setText(
+                1,
+                nodeTypeRussian(type)
+            );
+
+            item->setData(
+                0,
+                Qt::UserRole,
+                node["content"].toString()
+            );
+
+            item->setData(
+                1,
+                Qt::UserRole,
+                static_cast<int>(type)
+            );
+
+            item->setData(
+                0,
+                Qt::UserRole + 1,
+                node["source_filename"].toString()
+            );
+
+            items.insert(id, item);
+        }
+
+        for (const QJsonValue& value : nodes){
+            QJsonObject node = value.toObject();
+
+            int id = node["id"].toInt();
+
+            QTreeWidgetItem* item =
+                items.value(id);
+
+            if (node["parent_id"].isNull()){
+                tree->addTopLevelItem(item);
+            }
+            else {
+                int parentId =
+                    node["parent_id"].toInt();
+
+                if (items.contains(parentId)){
+                    items[parentId]->addChild(item);
+                }
+                else {
+                    tree->addTopLevelItem(item);
+                }
+            }
+        }
+
+        connect(
+            tree,
+            &QTreeWidget::itemSelectionChanged,
+            &dialog,
+            [tree, view](){
+                auto* item = tree->currentItem();
+
+                if (!item){
+                    view->clear();
+                    return;
+                }
+
+                NodeType type =
+                    static_cast<NodeType>(
+                        item->data(
+                            1, Qt::UserRole
+                        ).toInt()
+                    );
+
+                if (type != NodeType::Article){
+                    view->clear();
+                    return;
+                }
+
+                QString text =
+                    item->text(0) + "\n\n";
+
+                QString filename =
+                    item->data(
+                        0, Qt::UserRole + 1
+                    ).toString();
+
+                if (!filename.isEmpty()){
+                    text += "Исходный файл: " +
+                            filename + "\n\n";
+                }
+
+                text += item->data(
+                    0, Qt::UserRole
+                ).toString();
+
+                view->setPlainText(text);
+            }
+        );
+
+        tree->expandAll();
+
+        auto* closeButton =
+            new QPushButton("Закрыть", &dialog);
+
+        layout->addWidget(closeButton);
+
+        connect(
+            closeButton,
+            &QPushButton::clicked,
+            &dialog,
+            &QDialog::accept
+        );
+
+        dialog.exec();
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка открытия файла",
             QString::fromUtf8(e.what())
         );
     }

@@ -19,6 +19,8 @@ add_executable(sectree
     src/data/user_repository.cpp
     src/services/auth_service.cpp
     src/ui/login_dialog.cpp
+    src/utils/text_loader.cpp
+    src/services/export_service.cpp
 )
 
 target_include_directories(sectree PRIVATE src)
