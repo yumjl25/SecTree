@@ -16,6 +16,9 @@ add_executable(sectree
     src/services/node_service.cpp
     src/ui/main_window.cpp
     src/crypto/password.cpp
+    src/data/user_repository.cpp
+    src/services/auth_service.cpp
+    src/ui/login_dialog.cpp
 )
 
 target_include_directories(sectree PRIVATE src)

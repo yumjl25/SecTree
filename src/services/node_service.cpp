@@ -3,6 +3,14 @@
 #include <QSet>
 #include <stdexcept>
 
+NodeService::NodeService(UserRole role) : m_role(role) {}
+
+void NodeService::requireAuthor() const{
+    if (m_role != UserRole::Author){
+        throw std::runtime_error("Недостаточно прав для выполнения операции");
+    }
+}
+
 QVector<Node> NodeService::loadAll() const {
     return repository.loadAll();
 }
@@ -60,10 +68,9 @@ void NodeService::validateNode(const Node& node, const QString& content) const {
     }
 }
 
-int NodeService::addNode(
-    Node node,
-    const QString& content)
-{
+int NodeService::addNode(Node node, const QString& content){
+    requireAuthor();
+
     node.id = 0;
     node.title = node.title.trimmed();
 
@@ -73,6 +80,7 @@ int NodeService::addNode(
 }
 
 void NodeService::editNode(Node node, const QString& content){
+    requireAuthor();
     QVector<Node> nodes = repository.loadAll();
 
     bool found = false;
@@ -96,12 +104,14 @@ void NodeService::editNode(Node node, const QString& content){
     repository.updateNode(node, content);
 }
 
-void NodeService::removeNode(int nodeId)
-{
+void NodeService::removeNode(int nodeId){
+    requireAuthor();
+
     repository.deleteNode(nodeId);
 }
 
 void NodeService::moveNode(int nodeId, std::optional<int> parentId){
+    requireAuthor();
     QVector<Node> nodes = repository.loadAll();
     for (Node node : nodes){
         if (node.id == nodeId){

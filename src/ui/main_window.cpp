@@ -18,9 +18,15 @@
 #include <QComboBox>
 #include <exception>
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
-{
-    setWindowTitle("SecTree");
+MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : QMainWindow(parent), m_role(role), m_login(login), m_service(role){
+    QString roleName =
+        m_role == UserRole::Author
+            ? "Автор"
+            : "Читатель";
+
+    setWindowTitle(
+        "SecTree — " + roleName + " (" + m_login + ")"
+    );
     resize(900, 560);
 
     m_tree = new QTreeWidget;
@@ -91,19 +97,36 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto *toolbar = addToolBar("Управление");
     toolbar->setMovable(false);
 
-    toolbar->addAction("Добавить",
-        this, &MainWindow::onAddNode);
+    if (m_role == UserRole::Author){
+        toolbar->addAction(
+            "Добавить",
+            this, &MainWindow::onAddNode
+        );
 
-    toolbar->addAction("Изменить",
-        this, &MainWindow::onEditNode);
+        toolbar->addAction(
+            "Изменить",
+            this, &MainWindow::onEditNode
+        );
 
-    toolbar->addAction("Переместить",
-        this, &MainWindow::onMoveNode);
+        toolbar->addAction(
+            "Переместить",
+            this, &MainWindow::onMoveNode
+        );
 
-    toolbar->addAction("Удалить",
-        this, &MainWindow::onDeleteNode);
+        toolbar->addAction(
+            "Удалить",
+            this, &MainWindow::onDeleteNode
+        );
 
-    toolbar->addSeparator();
+        toolbar->addSeparator();
+
+        toolbar->addAction(
+            "Сменить пароль",
+            this, &MainWindow::onChangePassword
+        );
+
+        toolbar->addSeparator();
+    }
 
     toolbar->addAction("Обновить", this, [this]() {
         try {
@@ -114,7 +137,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                 QString::fromUtf8(e.what()));
         }
     });
-
+    toolbar->addAction(
+        "Выход",
+        this, &QWidget::close
+    );
     loadTree();
 }
 
@@ -451,5 +477,70 @@ void MainWindow::onSearch(){
     catch (const std::exception& e){
         QMessageBox::warning(this, "Ошибка",
             QString::fromUtf8(e.what()));
+    }
+}
+
+void MainWindow::onChangePassword(){
+    if (m_role != UserRole::Author)
+        return;
+
+    bool ok;
+
+    QString oldPassword = QInputDialog::getText(
+        this,
+        "Смена пароля",
+        "Текущий пароль:",
+        QLineEdit::Password,
+        QString(),
+        &ok
+    );
+
+    if (!ok)
+        return;
+
+    QString newPassword = QInputDialog::getText(
+        this,
+        "Смена пароля",
+        "Новый пароль:",
+        QLineEdit::Password,
+        QString(),
+        &ok
+    );
+
+    if (!ok)
+        return;
+
+    QString confirmation = QInputDialog::getText(
+        this,
+        "Смена пароля",
+        "Повторите новый пароль:",
+        QLineEdit::Password,
+        QString(),
+        &ok
+    );
+
+    if (!ok)
+        return;
+
+    try {
+        m_auth.changePassword(
+            m_login,
+            oldPassword,
+            newPassword,
+            confirmation
+        );
+
+        QMessageBox::information(
+            this,
+            "Смена пароля",
+            "Пароль успешно изменён"
+        );
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка",
+            QString::fromUtf8(e.what())
+        );
     }
 }

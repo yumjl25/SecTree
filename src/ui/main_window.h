@@ -2,6 +2,8 @@
 
 #include <QMainWindow>
 #include "services/node_service.h"
+#include "services/auth_service.h"
+#include "model/user_role.h"
 
 class QTreeWidget;
 class QTextBrowser;
@@ -12,7 +14,7 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(UserRole role, const QString& login, QWidget* parent = nullptr);
 
 private slots:
     void onSelectionChanged();
@@ -21,14 +23,20 @@ private slots:
     void onDeleteNode();
     void onMoveNode();
     void onSearch();
+    void onChangePassword();
 
 private:
     void loadTree();
     int selectedId() const;
 
+    UserRole m_role;
+    QString m_login;
+
     NodeService m_service;
-    QTreeWidget *m_tree;
-    QTextBrowser *m_view;
-    QLineEdit *m_search;
-    QComboBox *m_filter;
+    AuthService m_auth;
+
+    QTreeWidget* m_tree;
+    QTextBrowser* m_view;
+    QLineEdit* m_search;
+    QComboBox* m_filter;
 };
