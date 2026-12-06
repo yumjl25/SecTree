@@ -12,5 +12,6 @@ public:
     void updateNode(const Node& node, const QString& content);
     void deleteNode(int nodeId);
     QVector<int> searchNodes(const QString& text) const;
+    void initializeNodeHashes();
     
 };

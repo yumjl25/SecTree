@@ -69,11 +69,22 @@ void AuthService::registerAuthor(
 
 LoginResult AuthService::login(
     const QString& login,
-    const QString& password)
+    const QString& password,
+    bool recordAudit)
 {
+    QString actor = login.trimmed().left(64);
+
     auto user = repository.findByLogin(login.trimmed());
 
     if (!user.has_value()){
+        if (recordAudit){
+            audit.log(
+                actor,
+                "LOGIN_FAILED",
+                "INVALID_CREDENTIALS"
+            );
+        }
+
         return LoginResult::InvalidCredentials;
     }
 
@@ -82,6 +93,14 @@ LoginResult AuthService::login(
     if (user->lockedUntil.isValid() &&
         user->lockedUntil > now)
     {
+        if (recordAudit){
+            audit.log(
+                user->login,
+                "LOGIN_FAILED",
+                "LOCKED"
+            );
+        }
+
         return LoginResult::Locked;
     }
 
@@ -103,13 +122,37 @@ LoginResult AuthService::login(
             updatedUser->lockedUntil >
                 QDateTime::currentDateTime())
         {
+            if (recordAudit){
+                audit.log(
+                    user->login,
+                    "LOGIN_FAILED",
+                    "LOCKED"
+                );
+            }
+
             return LoginResult::Locked;
+        }
+
+        if (recordAudit){
+            audit.log(
+                user->login,
+                "LOGIN_FAILED",
+                "INVALID_CREDENTIALS"
+            );
         }
 
         return LoginResult::InvalidCredentials;
     }
 
     repository.resetLoginAttempts(user->id);
+
+    if (recordAudit){
+        audit.log(
+            user->login,
+            "LOGIN",
+            "SUCCESS"
+        );
+    }
 
     return LoginResult::Success;
 }
@@ -124,7 +167,7 @@ void AuthService::changePassword(
 
     LoginResult result = this->login(
         login,
-        oldPassword
+        oldPassword, false
     );
 
     if (result == LoginResult::Locked){

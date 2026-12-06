@@ -14,6 +14,7 @@ struct Node{
     NodeType type = NodeType::Section;
     QString title;
     QString sourceFilename;
+    QString nodeHash;
 };
 
 inline NodeType nodeTypeFromDb(const QString& s){

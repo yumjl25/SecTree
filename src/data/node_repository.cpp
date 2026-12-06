@@ -1,5 +1,6 @@
 #include "node_repository.h"
 #include "sql_loader.h"
+#include "crypto/integrity.h"
 
 #include <QSqlQuery>
 #include <QSqlDatabase>
@@ -31,6 +32,25 @@ static QVariant parentValue(const Node& node){
     return QVariant();
 }
 
+static void saveNodeHash(const Node& node, const QString& content){
+    QString hash = Integrity::calculateNodeHash(node, content);
+
+    QSqlQuery q;
+
+    prepareQuery(q, "update_node_hash.sql");
+
+    q.bindValue(":hash", hash);
+    q.bindValue(":id", node.id);
+
+    execute(q);
+
+    if (q.numRowsAffected() == 0){
+        throw std::runtime_error(
+            "Не удалось сохранить хеш узла"
+        );
+    }
+}
+
 QVector<Node> NodeRepository::loadAll() const {
     QVector<Node> result;
     QSqlQuery q;
@@ -49,7 +69,9 @@ QVector<Node> NodeRepository::loadAll() const {
         n.type = nodeTypeFromDb(q.value(2).toString());
         n.title = q.value(3).toString();
         n.sourceFilename = q.value(4).toString();
-
+        if (!q.value(5).isNull()){
+            n.nodeHash = q.value(5).toString();
+        }
         result.push_back(n);
     }
 
@@ -114,6 +136,16 @@ int NodeRepository::insertNode(
             execute(q);
         }
 
+        Node savedNode = node;
+        savedNode.id = id;
+
+        saveNodeHash(
+            savedNode,
+            node.type == NodeType::Article
+                ? content
+                : QString()
+        );
+
         if (!db.commit())
             throw std::runtime_error(
                 db.lastError().text().toStdString()
@@ -172,6 +204,13 @@ void NodeRepository::updateNode(
                     "Текст статьи не найден"
                 );
         }
+
+        saveNodeHash(
+            node,
+            node.type == NodeType::Article
+                ? content
+                : QString()
+        );
 
         if (!db.commit())
             throw std::runtime_error(
@@ -235,4 +274,41 @@ QVector<int> NodeRepository::searchNodes(
     }
 
     return result;
+}
+
+void NodeRepository::initializeNodeHashes(){
+    QSqlDatabase db = QSqlDatabase::database();
+
+    if (!db.transaction()){
+        throw std::runtime_error(
+            db.lastError().text().toStdString()
+        );
+    }
+
+    try {
+        QVector<Node> nodes = loadAll();
+
+        for (const Node& node : nodes){
+            if (!node.nodeHash.isNull())
+                continue;
+
+            QString content;
+
+            if (node.type == NodeType::Article){
+                content = articleText(node.id);
+            }
+
+            saveNodeHash(node, content);
+        }
+
+        if (!db.commit()){
+            throw std::runtime_error(
+                db.lastError().text().toStdString()
+            );
+        }
+    }
+    catch (...){
+        db.rollback();
+        throw;
+    }
 }

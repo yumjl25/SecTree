@@ -6,8 +6,10 @@
 #include <QFile>
 #include <stdexcept>
 
-ExportService::ExportService(UserRole role)
-    : m_role(role)
+ExportService::ExportService(
+    UserRole role,
+    const QString& login)
+    : m_role(role), m_login(login)
 {
 }
 
@@ -158,6 +160,14 @@ void ExportService::exportSection(
             "Не удалось сохранить файл"
         );
     }
+    AuditService audit;
+
+    audit.log(
+        m_login,
+        "EXPORT",
+        "SUCCESS",
+        sectionId
+    );
 }
 
 QJsonObject ExportService::openExport(

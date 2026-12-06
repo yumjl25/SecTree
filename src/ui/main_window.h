@@ -5,6 +5,7 @@
 #include "services/auth_service.h"
 #include "model/user_role.h"
 #include "services/export_service.h"
+#include "services/audit_service.h"
 
 class QTreeWidget;
 class QTextBrowser;
@@ -28,6 +29,8 @@ private slots:
     void onSummary();
     void onExportSection();
     void onOpenExport();
+    void onCheckIntegrity();
+    void onShowAudit();
 
 private:
     void loadTree();
@@ -38,6 +41,7 @@ private:
 
     NodeService m_service;
     AuthService m_auth;
+    AuditService m_audit;
 
     QTreeWidget* m_tree;
     QTextBrowser* m_view;

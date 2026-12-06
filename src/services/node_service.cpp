@@ -1,9 +1,10 @@
 #include "node_service.h"
 #include <QHash>
 #include <QSet>
+#include "crypto/integrity.h"
 #include <stdexcept>
 
-NodeService::NodeService(UserRole role) : m_role(role) {}
+NodeService::NodeService(UserRole role, const QString& login) : m_role(role), m_login(login) {}
 
 void NodeService::requireAuthor() const{
     if (m_role != UserRole::Author){
@@ -82,7 +83,10 @@ void NodeService::validateNode(const Node& node, const QString& content) const {
     }
 }
 
-int NodeService::addNode(Node node, const QString& content){
+int NodeService::addNode(
+    Node node,
+    const QString& content)
+{
     requireAuthor();
 
     node.id = 0;
@@ -90,19 +94,35 @@ int NodeService::addNode(Node node, const QString& content){
 
     validateNode(node, content);
 
-    return repository.insertNode(node, content);
+    int id = repository.insertNode(node, content);
+
+    audit.log(
+        m_login,
+        "ADD",
+        "SUCCESS",
+        id
+    );
+
+    return id;
 }
 
-void NodeService::editNode(Node node, const QString& content){
+void NodeService::editNode(
+    Node node,
+    const QString& content)
+{
     requireAuthor();
+
     QVector<Node> nodes = repository.loadAll();
 
     bool found = false;
 
-    for (const Node& n : nodes) {
-        if (n.id == node.id) {
+    for (const Node& n : nodes){
+        if (n.id == node.id){
             if (n.type != node.type)
-                throw std::runtime_error("Изменение типа узла запрещено");
+                throw std::runtime_error(
+                    "Изменение типа узла запрещено"
+                );
+
             found = true;
             break;
         }
@@ -116,19 +136,42 @@ void NodeService::editNode(Node node, const QString& content){
     validateNode(node, content);
 
     repository.updateNode(node, content);
+
+    audit.log(
+        m_login,
+        "EDIT",
+        "SUCCESS",
+        node.id
+    );
 }
 
 void NodeService::removeNode(int nodeId){
     requireAuthor();
 
     repository.deleteNode(nodeId);
+
+    audit.log(
+        m_login,
+        "DELETE",
+        "SUCCESS",
+        nodeId
+    );
 }
 
-void NodeService::moveNode(int nodeId, std::optional<int> parentId){
+void NodeService::moveNode(
+    int nodeId,
+    std::optional<int> parentId)
+{
     requireAuthor();
+
     QVector<Node> nodes = repository.loadAll();
+
     for (Node node : nodes){
         if (node.id == nodeId){
+
+            if (node.parentId == parentId)
+                return;
+
             node.parentId = parentId;
 
             QString content;
@@ -136,7 +179,17 @@ void NodeService::moveNode(int nodeId, std::optional<int> parentId){
             if (node.type == NodeType::Article)
                 content = repository.articleText(nodeId);
 
-            editNode(node, content);
+            validateNode(node, content);
+
+            repository.updateNode(node, content);
+
+            audit.log(
+                m_login,
+                "MOVE",
+                "SUCCESS",
+                nodeId
+            );
+
             return;
         }
     }
@@ -220,6 +273,47 @@ KnowledgeSummary NodeService::getSummary() const{
             result.maxDepth = section.maxDepth;
 
         result.sections.append(section);
+    }
+
+    return result;
+}
+
+IntegrityResult NodeService::checkIntegrity() const{
+    requireAuthor();
+
+    IntegrityResult result;
+
+    QVector<Node> nodes = repository.loadAll();
+
+    for (const Node& node : nodes){
+        result.checkedNodes++;
+
+        QString content;
+
+        if (node.type == NodeType::Article){
+            content = repository.articleText(node.id);
+        }
+
+        QString actualHash =
+            Integrity::calculateNodeHash(
+                node,
+                content
+            );
+
+        if (node.nodeHash.isEmpty()){
+            result.damagedNodes.push_back({
+                node.id,
+                node.title,
+                "Контрольная сумма отсутствует"
+            });
+        }
+        else if (node.nodeHash != actualHash){
+            result.damagedNodes.push_back({
+                node.id,
+                node.title,
+                "Контрольная сумма не совпадает"
+            });
+        }
     }
 
     return result;

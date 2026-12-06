@@ -6,11 +6,13 @@
 
 #include "data/node_repository.h"
 #include "model/user_role.h"
+#include "services/audit_service.h"
 
 class ExportService {
 private:
     NodeRepository repository;
     UserRole m_role;
+    QString m_login;
 
     void requireAuthor() const;
 
@@ -25,8 +27,10 @@ private:
     ) const;
 
 public:
-    explicit ExportService(UserRole role);
-
+    explicit ExportService(
+        UserRole role,
+        const QString& login
+    );
     void exportSection(
         int sectionId,
         const QString& path

@@ -6,6 +6,8 @@
 #include "services/auth_service.h"
 #include "ui/login_dialog.h"
 #include "ui/main_window.h"
+#include "data/node_repository.h"
+#include "services/audit_service.h"
 
 int main(int argc, char *argv[]){
     QApplication app(argc, argv);
@@ -21,6 +23,9 @@ int main(int argc, char *argv[]){
 
         return 1;
     }
+
+    NodeRepository repository;
+    repository.initializeNodeHashes();
 
     try {
         AuthService auth;
@@ -64,6 +69,16 @@ int main(int argc, char *argv[]){
             window.show();
 
             result = app.exec();
+        }
+
+        if (login.role() == UserRole::Author){
+            AuditService audit;
+
+            audit.log(
+                login.login(),
+                "LOGOUT",
+                "SUCCESS"
+            );
         }
 
         Database::disconnect();

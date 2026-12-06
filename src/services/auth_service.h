@@ -1,6 +1,7 @@
 #pragma once
 
 #include "data/user_repository.h"
+#include "services/audit_service.h"
 
 enum class LoginResult {
     Success,
@@ -16,6 +17,7 @@ private:
         const QString& password,
         const QString& confirmation
     ) const;
+    AuditService audit;
 
 public:
     bool authorExists() const;
@@ -28,7 +30,8 @@ public:
 
     LoginResult login(
         const QString& login,
-        const QString& password
+        const QString& password,
+        bool recordAudit = true
     );
 
     void changePassword(

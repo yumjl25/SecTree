@@ -26,7 +26,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
-MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : QMainWindow(parent), m_role(role), m_login(login), m_service(role), m_export(role){
+MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : QMainWindow(parent), m_role(role), m_login(login), m_service(role, login), m_export(role, login){
     QString roleName =
         m_role == UserRole::Author
             ? "Автор"
@@ -126,17 +126,29 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
             this, &MainWindow::onDeleteNode
         );
 
+        toolbar->addSeparator();
+
         toolbar->addAction(
             "Экспорт раздела",
             this, &MainWindow::onExportSection
         );
 
         toolbar->addAction(
-            "Открыть файл",
+            "Открыть файл экспорта",
             this, &MainWindow::onOpenExport
         );
 
         toolbar->addSeparator();
+
+        toolbar->addAction(
+            "Журнал аудита",
+            this, &MainWindow::onShowAudit
+        );
+
+        toolbar->addAction(
+            "Проверить целостность",
+            this, &MainWindow::onCheckIntegrity
+        );
 
         toolbar->addAction(
             "Сменить пароль",
@@ -146,23 +158,29 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
         toolbar->addSeparator();
     }
 
-    toolbar->addAction("Обновить", this, [this]() {
+    toolbar->addAction("Обновить", this, [this](){
         try {
             loadTree();
         }
-        catch (const std::exception& e) {
-            QMessageBox::critical(this, "Ошибка",
-                QString::fromUtf8(e.what()));
+        catch (const std::exception& e){
+            QMessageBox::critical(
+                this,
+                "Ошибка",
+                QString::fromUtf8(e.what())
+            );
         }
     });
+
     toolbar->addAction(
-        "Сводка",
+        "Сводка по базе",
         this, &MainWindow::onSummary
     );
+
     toolbar->addAction(
         "Выход",
         this, &QWidget::close
     );
+
     loadTree();
 }
 
@@ -996,6 +1014,194 @@ void MainWindow::onOpenExport(){
         QMessageBox::warning(
             this,
             "Ошибка открытия файла",
+            QString::fromUtf8(e.what())
+        );
+    }
+}
+
+void MainWindow::onCheckIntegrity(){
+    try {
+        IntegrityResult nodes =
+            m_service.checkIntegrity();
+
+        QVector<qint64> damagedEntries =
+            m_audit.checkIntegrity(m_role);
+
+        bool valid =
+            nodes.isValid() &&
+            damagedEntries.isEmpty();
+
+        m_audit.log(
+            m_login,
+            "INTEGRITY_CHECK",
+            valid ? "SUCCESS" : "DAMAGED"
+        );
+
+        QString message =
+            "Проверено узлов: " +
+            QString::number(nodes.checkedNodes) +
+            "\nПовреждено узлов: " +
+            QString::number(nodes.damagedNodes.size()) +
+            "\nПовреждено записей журнала: " +
+            QString::number(damagedEntries.size()) +
+            "\n\n";
+
+        if (valid){
+            message +=
+                "Целостность базы знаний подтверждена.\n"
+                "Цепочка хешей журнала не нарушена.";
+
+            QMessageBox::information(
+                this,
+                "Проверка целостности",
+                message
+            );
+
+            return;
+        }
+
+        for (const DamagedNode& node :
+             nodes.damagedNodes)
+        {
+            message +=
+                "ID узла: " +
+                QString::number(node.id) +
+                "\nНазвание: " +
+                node.title +
+                "\nПричина: " +
+                node.reason +
+                "\n\n";
+        }
+
+        for (qint64 id : damagedEntries){
+            message +=
+                "Повреждена запись журнала №" +
+                QString::number(id) +
+                "\n";
+        }
+
+        QMessageBox box(this);
+
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle("Нарушение целостности");
+        box.setText("Обнаружены нарушения целостности");
+        box.setDetailedText(message);
+        box.setStandardButtons(QMessageBox::Ok);
+
+        box.exec();
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка проверки",
+            QString::fromUtf8(e.what())
+        );
+    }
+}
+
+void MainWindow::onShowAudit(){
+    try {
+        QVector<AuditEntry> entries =
+            m_audit.loadAll(m_role);
+
+        QDialog dialog(this);
+
+        dialog.setWindowTitle("SecTree — журнал аудита");
+        dialog.resize(1000, 550);
+
+        auto* layout = new QVBoxLayout(&dialog);
+
+        auto* label = new QLabel(
+            "Всего записей: " +
+            QString::number(entries.size()),
+            &dialog
+        );
+
+        layout->addWidget(label);
+
+        auto* table = new QTableWidget(&dialog);
+
+        table->setColumnCount(6);
+        table->setRowCount(entries.size());
+
+        table->setHorizontalHeaderLabels({
+            "ID",
+            "Дата и время",
+            "Пользователь",
+            "Действие",
+            "ID узла",
+            "Результат"
+        });
+
+        table->setEditTriggers(
+            QAbstractItemView::NoEditTriggers
+        );
+
+        table->setSelectionBehavior(
+            QAbstractItemView::SelectRows
+        );
+
+        table->setAlternatingRowColors(true);
+        table->verticalHeader()->setVisible(false);
+
+        for (int i = 0; i < entries.size(); ++i){
+            const AuditEntry& entry = entries[i];
+
+            table->setItem(i, 0,
+                new QTableWidgetItem(
+                    QString::number(entry.id)
+                ));
+
+            table->setItem(i, 1,
+                new QTableWidgetItem(
+                    entry.eventTime.toLocalTime().toString(
+                        "dd.MM.yyyy HH:mm:ss"
+                    )
+                ));
+
+            table->setItem(i, 2,
+                new QTableWidgetItem(entry.actor));
+
+            table->setItem(i, 3,
+                new QTableWidgetItem(entry.action));
+
+            table->setItem(i, 4,
+                new QTableWidgetItem(
+                    entry.nodeId.has_value()
+                        ? QString::number(entry.nodeId.value())
+                        : "—"
+                ));
+
+            table->setItem(i, 5,
+                new QTableWidgetItem(entry.result));
+        }
+
+        table->horizontalHeader()->setSectionResizeMode(
+            QHeaderView::ResizeToContents
+        );
+
+        table->horizontalHeader()->setStretchLastSection(true);
+
+        layout->addWidget(table);
+
+        auto* closeButton =
+            new QPushButton("Закрыть", &dialog);
+
+        layout->addWidget(closeButton);
+
+        connect(
+            closeButton,
+            &QPushButton::clicked,
+            &dialog,
+            &QDialog::accept
+        );
+
+        dialog.exec();
+    }
+    catch (const std::exception& e){
+        QMessageBox::warning(
+            this,
+            "Ошибка журнала аудита",
             QString::fromUtf8(e.what())
         );
     }
