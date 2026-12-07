@@ -1,2 +1,1 @@
-LOCK TABLE audit_log
-IN SHARE ROW EXCLUSIVE MODE;
+SELECT pg_advisory_xact_lock(72401);

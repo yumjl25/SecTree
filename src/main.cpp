@@ -6,7 +6,6 @@
 #include "services/auth_service.h"
 #include "ui/login_dialog.h"
 #include "ui/main_window.h"
-#include "data/node_repository.h"
 #include "services/audit_service.h"
 
 int main(int argc, char *argv[]){
@@ -23,9 +22,6 @@ int main(int argc, char *argv[]){
 
         return 1;
     }
-
-    NodeRepository repository;
-    repository.initializeNodeHashes();
 
     try {
         AuthService auth;

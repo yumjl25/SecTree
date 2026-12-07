@@ -1,6 +1,7 @@
 #include "audit_repository.h"
 #include "sql_loader.h"
 #include "crypto/integrity.h"
+#include "transaction.h"
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -64,92 +65,84 @@ QVector<AuditEntry> AuditRepository::loadAll() const{
 }
 
 void AuditRepository::append(AuditEntry entry){
-    QSqlDatabase db = QSqlDatabase::database();
+    Transaction transaction;
 
-    if (!db.transaction()){
+    appendInTransaction(entry);
+
+    transaction.commit();
+}
+
+void AuditRepository::appendInTransaction(
+    AuditEntry entry)
+{
+    QSqlQuery lockQuery;
+
+    if (!lockQuery.exec(loadSql("lock_audit.sql"))){
         throw std::runtime_error(
-            db.lastError().text().toStdString()
+            lockQuery.lastError().text().toStdString()
         );
     }
 
-    try {
-        QSqlQuery lockQuery;
+    lockQuery.finish();
 
-        if (!lockQuery.exec(loadSql("lock_audit.sql"))){
-            throw std::runtime_error(
-                lockQuery.lastError().text().toStdString()
-            );
-        }
+    QSqlQuery lastQuery;
 
-        QSqlQuery lastQuery;
+    prepareQuery(
+        lastQuery,
+        "last_audit_hash.sql"
+    );
 
-        prepareQuery(
-            lastQuery,
-            "last_audit_hash.sql"
-        );
+    execute(lastQuery);
 
-        execute(lastQuery);
+    entry.prevHash.clear();
 
-        entry.prevHash.clear();
-
-        if (lastQuery.next()){
-            entry.prevHash =
-                lastQuery.value(0).toString();
-        }
-
-        lastQuery.finish();
-
-        entry.eventTime =
-            QDateTime::currentDateTimeUtc();
-
-        entry.entryHash =
-            Integrity::calculateAuditHash(entry);
-
-        QSqlQuery q;
-
-        prepareQuery(q, "insert_audit.sql");
-
-        q.bindValue(
-            ":event_time",
-            entry.eventTime.toString(
-                "yyyy-MM-dd HH:mm:ss.zzz"
-            )
-        );
-
-        q.bindValue(":actor", entry.actor);
-        q.bindValue(":action", entry.action);
-
-        q.bindValue(
-            ":node_id",
-            entry.nodeId.has_value()
-                ? QVariant(entry.nodeId.value())
-                : QVariant()
-        );
-
-        q.bindValue(":result", entry.result);
-
-        q.bindValue(
-            ":prev_hash",
-            entry.prevHash.isEmpty()
-                ? QVariant()
-                : QVariant(entry.prevHash)
-        );
-
-        q.bindValue(
-            ":entry_hash",
-            entry.entryHash
-        );
-
-        execute(q);
-
-        if (!db.commit()){
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
-        }
+    if (lastQuery.next()){
+        entry.prevHash =
+            lastQuery.value(0).toString();
     }
-    catch (...){
-        db.rollback();
-        throw;
-    }
+
+    lastQuery.finish();
+
+    entry.eventTime =
+        QDateTime::currentDateTimeUtc();
+
+    entry.entryHash =
+        Integrity::calculateAuditHash(entry);
+
+    QSqlQuery q;
+
+    prepareQuery(q, "insert_audit.sql");
+
+    q.bindValue(
+        ":event_time",
+        entry.eventTime.toString(
+            "yyyy-MM-dd HH:mm:ss.zzz"
+        )
+    );
+
+    q.bindValue(":actor", entry.actor);
+    q.bindValue(":action", entry.action);
+
+    q.bindValue(
+        ":node_id",
+        entry.nodeId.has_value()
+            ? QVariant(entry.nodeId.value())
+            : QVariant()
+    );
+
+    q.bindValue(":result", entry.result);
+
+    q.bindValue(
+        ":prev_hash",
+        entry.prevHash.isEmpty()
+            ? QVariant()
+            : QVariant(entry.prevHash)
+    );
+
+    q.bindValue(
+        ":entry_hash",
+        entry.entryHash
+    );
+
+    execute(q);
 }

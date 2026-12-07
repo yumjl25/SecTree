@@ -3,6 +3,7 @@
 #include <QSet>
 #include "crypto/integrity.h"
 #include <stdexcept>
+#include "data/transaction.h"
 
 NodeService::NodeService(UserRole role, const QString& login) : m_role(role), m_login(login) {}
 
@@ -89,6 +90,8 @@ int NodeService::addNode(
 {
     requireAuthor();
 
+    Transaction transaction;
+
     node.id = 0;
     node.title = node.title.trimmed();
 
@@ -96,12 +99,14 @@ int NodeService::addNode(
 
     int id = repository.insertNode(node, content);
 
-    audit.log(
+    audit.logInTransaction(
         m_login,
         "ADD",
         "SUCCESS",
         id
     );
+
+    transaction.commit();
 
     return id;
 }
@@ -112,24 +117,28 @@ void NodeService::editNode(
 {
     requireAuthor();
 
+    Transaction transaction;
+
     QVector<Node> nodes = repository.loadAll();
 
     bool found = false;
 
     for (const Node& n : nodes){
         if (n.id == node.id){
-            if (n.type != node.type)
+            if (n.type != node.type){
                 throw std::runtime_error(
                     "Изменение типа узла запрещено"
                 );
+            }
 
             found = true;
             break;
         }
     }
 
-    if (!found)
+    if (!found){
         throw std::runtime_error("Узел не найден");
+    }
 
     node.title = node.title.trimmed();
 
@@ -137,25 +146,31 @@ void NodeService::editNode(
 
     repository.updateNode(node, content);
 
-    audit.log(
+    audit.logInTransaction(
         m_login,
         "EDIT",
         "SUCCESS",
         node.id
     );
+
+    transaction.commit();
 }
 
 void NodeService::removeNode(int nodeId){
     requireAuthor();
 
+    Transaction transaction;
+
     repository.deleteNode(nodeId);
 
-    audit.log(
+    audit.logInTransaction(
         m_login,
         "DELETE",
         "SUCCESS",
         nodeId
     );
+
+    transaction.commit();
 }
 
 void NodeService::moveNode(
@@ -163,6 +178,8 @@ void NodeService::moveNode(
     std::optional<int> parentId)
 {
     requireAuthor();
+
+    Transaction transaction;
 
     QVector<Node> nodes = repository.loadAll();
 
@@ -176,19 +193,22 @@ void NodeService::moveNode(
 
             QString content;
 
-            if (node.type == NodeType::Article)
+            if (node.type == NodeType::Article){
                 content = repository.articleText(nodeId);
+            }
 
             validateNode(node, content);
 
             repository.updateNode(node, content);
 
-            audit.log(
+            audit.logInTransaction(
                 m_login,
                 "MOVE",
                 "SUCCESS",
                 nodeId
             );
+
+            transaction.commit();
 
             return;
         }

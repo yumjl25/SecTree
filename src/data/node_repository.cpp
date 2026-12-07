@@ -96,163 +96,118 @@ int NodeRepository::insertNode(
     const Node& node,
     const QString& content)
 {
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlQuery q;
 
-    if (!db.transaction())
+    prepareQuery(q, "insert_node.sql");
+
+    q.bindValue(":parent", parentValue(node));
+    q.bindValue(":type", nodeTypeToDb(node.type));
+    q.bindValue(":title", node.title);
+
+    execute(q);
+
+    if (!q.next()){
         throw std::runtime_error(
-            db.lastError().text().toStdString()
+            "Не удалось получить ID узла"
         );
+    }
 
-    try {
-        QSqlQuery q;
+    int id = q.value(0).toInt();
+    q.finish();
 
-        prepareQuery(q, "insert_node.sql");
+    if (node.type == NodeType::Article){
+        prepareQuery(q, "insert_article.sql");
 
-        q.bindValue(":parent", parentValue(node));
-        q.bindValue(":type", nodeTypeToDb(node.type));
-        q.bindValue(":title", node.title);
+        q.bindValue(":id", id);
+        q.bindValue(":content", content);
+
+        q.bindValue(
+            ":source_filename",
+            node.sourceFilename.isEmpty()
+                ? QVariant()
+                : QVariant(node.sourceFilename)
+        );
 
         execute(q);
-
-        if (!q.next())
-            throw std::runtime_error(
-                "Не удалось получить ID узла"
-            );
-
-        int id = q.value(0).toInt();
         q.finish();
-
-        if (node.type == NodeType::Article){
-            prepareQuery(q, "insert_article.sql");
-
-            q.bindValue(":id", id);
-            q.bindValue(":content", content);
-
-            q.bindValue(
-                ":source_filename",
-                node.sourceFilename.isEmpty()
-                    ? QVariant()
-                    : QVariant(node.sourceFilename)
-            );
-
-            execute(q);
-        }
-
-        Node savedNode = node;
-        savedNode.id = id;
-
-        saveNodeHash(
-            savedNode,
-            node.type == NodeType::Article
-                ? content
-                : QString()
-        );
-
-        if (!db.commit())
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
-
-        return id;
     }
-    catch (...) {
-        db.rollback();
-        throw;
-    }
+
+    Node savedNode = node;
+    savedNode.id = id;
+
+    saveNodeHash(
+        savedNode,
+        node.type == NodeType::Article
+            ? content
+            : QString()
+    );
+
+    return id;
 }
 
 void NodeRepository::updateNode(
     const Node& node,
     const QString& content)
 {
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlQuery q;
 
-    if (!db.transaction())
-        throw std::runtime_error(
-            db.lastError().text().toStdString()
-        );
+    prepareQuery(q, "update_node.sql");
 
-    try {
-        QSqlQuery q;
+    q.bindValue(":title", node.title);
+    q.bindValue(":parent", parentValue(node));
+    q.bindValue(":id", node.id);
 
-        prepareQuery(q, "update_node.sql");
+    execute(q);
 
-        q.bindValue(":title", node.title);
-        q.bindValue(":parent", parentValue(node));
+    if (q.numRowsAffected() == 0){
+        throw std::runtime_error("Узел не найден");
+    }
+
+    q.finish();
+
+    if (node.type == NodeType::Article){
+        prepareQuery(q, "update_article.sql");
+
+        q.bindValue(":content", content);
         q.bindValue(":id", node.id);
+
+        q.bindValue(
+            ":source_filename",
+            node.sourceFilename.isEmpty()
+                ? QVariant()
+                : QVariant(node.sourceFilename)
+        );
 
         execute(q);
 
-        if (q.numRowsAffected() == 0)
-            throw std::runtime_error("Узел не найден");
-
-        if (node.type == NodeType::Article){
-            prepareQuery(q, "update_article.sql");
-
-            q.bindValue(":content", content);
-            q.bindValue(":id", node.id);
-
-            q.bindValue(
-                ":source_filename",
-                node.sourceFilename.isEmpty()
-                    ? QVariant()
-                    : QVariant(node.sourceFilename)
+        if (q.numRowsAffected() == 0){
+            throw std::runtime_error(
+                "Текст статьи не найден"
             );
-
-            execute(q);
-
-            if (q.numRowsAffected() == 0)
-                throw std::runtime_error(
-                    "Текст статьи не найден"
-                );
         }
 
-        saveNodeHash(
-            node,
-            node.type == NodeType::Article
-                ? content
-                : QString()
-        );
+        q.finish();
+    }
 
-        if (!db.commit())
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
-    }
-    catch (...) {
-        db.rollback();
-        throw;
-    }
+    saveNodeHash(
+        node,
+        node.type == NodeType::Article
+            ? content
+            : QString()
+    );
 }
 
 void NodeRepository::deleteNode(int nodeId){
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlQuery q;
 
-    if (!db.transaction())
-        throw std::runtime_error(
-            db.lastError().text().toStdString()
-        );
+    prepareQuery(q, "delete_node.sql");
 
-    try {
-        QSqlQuery q;
+    q.bindValue(":id", nodeId);
 
-        prepareQuery(q, "delete_node.sql");
+    execute(q);
 
-        q.bindValue(":id", nodeId);
-
-        execute(q);
-
-        if (q.numRowsAffected() == 0)
-            throw std::runtime_error("Узел не найден");
-
-        if (!db.commit())
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
-    }
-    catch (...) {
-        db.rollback();
-        throw;
+    if (q.numRowsAffected() == 0){
+        throw std::runtime_error("Узел не найден");
     }
 }
 

@@ -20,4 +20,10 @@ public:
     QVector<qint64> checkIntegrity(
         UserRole role
     ) const;
+    void logInTransaction(
+        const QString& actor,
+        const QString& action,
+        const QString& result,
+        std::optional<int> nodeId = std::nullopt
+    );
 };

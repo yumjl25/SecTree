@@ -55,3 +55,19 @@ QVector<qint64> AuditService::checkIntegrity(
 
     return damagedEntries;
 }
+
+void AuditService::logInTransaction(
+    const QString& actor,
+    const QString& action,
+    const QString& result,
+    std::optional<int> nodeId)
+{
+    AuditEntry entry;
+
+    entry.actor = actor;
+    entry.action = action;
+    entry.result = result;
+    entry.nodeId = nodeId;
+
+    repository.appendInTransaction(entry);
+}

@@ -51,8 +51,8 @@ static bool openConnection(
 
 bool Database::connect(QString& errorText){
     return openConnection(
-        env("POSTGRES_USER"),
-        env("POSTGRES_PASSWORD"),
+        env("DB_AUTHOR_USER"),
+        env("DB_AUTHOR_PASSWORD"),
         errorText
     );
 }
