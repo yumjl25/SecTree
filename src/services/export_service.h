@@ -31,7 +31,7 @@ public:
         UserRole role,
         const QString& login
     );
-    void exportSection(
+    int exportSection(
         int sectionId,
         const QString& path
     ) const;

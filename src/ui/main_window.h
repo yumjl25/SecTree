@@ -6,11 +6,16 @@
 #include "model/user_role.h"
 #include "services/export_service.h"
 #include "services/audit_service.h"
+#include <QListWidget>
+
 
 class QTreeWidget;
 class QTextBrowser;
 class QLineEdit;
 class QComboBox;
+class QTreeWidgetItem;
+class QDateEdit;
+class QCheckBox;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -47,6 +52,16 @@ private:
     QTextBrowser* m_view;
     QLineEdit* m_search;
     QComboBox* m_filter;
-    bool inputArticleContent(Node& node, QString& content);
+    QComboBox* m_searchMode;
+    QListWidget* m_searchResults;
+    QComboBox* m_sortField;
+    QComboBox* m_sortOrder;
+
+    QCheckBox* m_dateFilter;
+    QDateEdit* m_dateFrom;
+    QDateEdit* m_dateTo;
     ExportService m_export;
+    QString nodePath(QTreeWidgetItem* item) const;
+    bool inputArticleContent(Node& node, QString& content);
+    int countDescendants(QTreeWidgetItem* item) const;
 };

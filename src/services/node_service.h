@@ -27,7 +27,7 @@ public:
     void editNode(Node node, const QString& content);
     void removeNode(int nodeId);
     void moveNode(int nodeId, std::optional<int> parentId);
-    QVector<int> searchNodes(const QString& text) const;
+    QVector<int> searchNodes(const QString& text, bool byContent = false) const;    
     KnowledgeSummary getSummary() const;
     IntegrityResult checkIntegrity() const;
 };

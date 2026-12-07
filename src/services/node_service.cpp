@@ -197,10 +197,15 @@ void NodeService::moveNode(
     throw std::runtime_error("Узел не найден");
 }
 
-QVector<int> NodeService::searchNodes(const QString& text) const {
+QVector<int> NodeService::searchNodes(const QString& text, bool byContent) const
+{
     if (text.trimmed().isEmpty())
         return {};
-    return repository.searchNodes(text.trimmed());
+
+    return repository.searchNodes(
+        text.trimmed(),
+        byContent
+    );
 }
 
 void NodeService::collectSummary(

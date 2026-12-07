@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 #include <optional>
+#include <QDateTime>
 
 enum class NodeType{
     Section,
@@ -15,6 +16,8 @@ struct Node{
     QString title;
     QString sourceFilename;
     QString nodeHash;
+    QDateTime createdAt;
+    QDateTime updatedAt;
 };
 
 inline NodeType nodeTypeFromDb(const QString& s){

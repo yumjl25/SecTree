@@ -72,7 +72,7 @@ void ExportService::collectNodes(
     }
 }
 
-void ExportService::exportSection(
+int ExportService::exportSection(
     int sectionId,
     const QString& path) const
 {
@@ -168,6 +168,7 @@ void ExportService::exportSection(
         "SUCCESS",
         sectionId
     );
+    return exportedNodes.size();
 }
 
 QJsonObject ExportService::openExport(

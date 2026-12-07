@@ -72,6 +72,8 @@ QVector<Node> NodeRepository::loadAll() const {
         if (!q.value(5).isNull()){
             n.nodeHash = q.value(5).toString();
         }
+        n.createdAt = q.value(6).toDateTime();
+        n.updatedAt = q.value(7).toDateTime();
         result.push_back(n);
     }
 
@@ -255,21 +257,32 @@ void NodeRepository::deleteNode(int nodeId){
 }
 
 QVector<int> NodeRepository::searchNodes(
-    const QString& text) const
+    const QString& text,
+    bool byContent) const
 {
     QVector<int> result;
     QSqlQuery q;
 
-    prepareQuery(q, "search_nodes.sql");
+    if (byContent){
+        prepareQuery(q, "search_content.sql");
 
-    QString pattern = "%" + text + "%";
+        q.bindValue(":text", text);
+    }
+    else {
+        prepareQuery(q, "search_nodes.sql");
 
-    q.bindValue(":title", pattern);
-    q.bindValue(":content", pattern);
+        QString pattern = text;
+
+        pattern.replace("\\", "\\\\");
+        pattern.replace("%", "\\%");
+        pattern.replace("_", "\\_");
+
+        q.bindValue(":pattern", "%" + pattern + "%");
+    }
 
     execute(q);
 
-    while (q.next()) {
+    while (q.next()){
         result.push_back(q.value(0).toInt());
     }
 
