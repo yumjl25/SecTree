@@ -4,7 +4,178 @@
 #include <QCryptographicHash>
 #include <QSaveFile>
 #include <QFile>
+#include <QHash>
+#include <QSet>
+#include <QFileInfo>
 #include <stdexcept>
+
+static constexpr qint64 MaxExportSize = 64LL * 1024 * 1024;
+
+static void validateExportData(const QJsonObject& data){
+    if (!data["nodes"].isArray()){
+        throw std::runtime_error(
+            "Некорректный список узлов"
+        );
+    }
+
+    QJsonArray nodes = data["nodes"].toArray();
+
+    if (nodes.isEmpty()){
+        throw std::runtime_error(
+            "Файл не содержит узлов"
+        );
+    }
+
+    int rootId = data["root_id"].toInt(-1);
+
+    if (rootId <= 0){
+        throw std::runtime_error(
+            "Некорректный идентификатор корня"
+        );
+    }
+
+    QHash<int, QJsonObject> byId;
+
+    for (const QJsonValue& value : nodes){
+        if (!value.isObject()){
+            throw std::runtime_error(
+                "Некорректное описание узла"
+            );
+        }
+
+        QJsonObject node = value.toObject();
+
+        int id = node["id"].toInt(-1);
+
+        if (id <= 0 || byId.contains(id)){
+            throw std::runtime_error(
+                "Некорректный или повторяющийся ID"
+            );
+        }
+
+        QString type = node["type"].toString();
+        QString title = node["title"].toString();
+
+        if (type != "section" &&
+            type != "subsection" &&
+            type != "article")
+        {
+            throw std::runtime_error(
+                "Неизвестный тип узла"
+            );
+        }
+
+        if (title.trimmed().isEmpty() ||
+            title.toUcs4().size() > 256 ||
+            title.contains(QChar::Null))
+        {
+            throw std::runtime_error(
+                "Некорректное название узла"
+            );
+        }
+
+        if (type == "article"){
+            if (!node["content"].isString() ||
+                !node["source_filename"].isString())
+            {
+                throw std::runtime_error(
+                    "Некорректные данные статьи"
+                );
+            }
+
+            QString content = node["content"].toString();
+            QString filename =
+                node["source_filename"].toString();
+
+            if (content.toUtf8().size() > 1024 * 1024 ||
+                content.contains(QChar::Null) ||
+                filename.toUcs4().size() > 255 ||
+                filename.contains(QChar::Null))
+            {
+                throw std::runtime_error(
+                    "Недопустимое содержимое статьи"
+                );
+            }
+        }
+
+        byId.insert(id, node);
+    }
+
+    if (!byId.contains(rootId)){
+        throw std::runtime_error(
+            "Корневой узел не найден"
+        );
+    }
+
+    QJsonObject root = byId.value(rootId);
+
+    if (root["type"].toString() != "section" ||
+        !root["parent_id"].isNull())
+    {
+        throw std::runtime_error(
+            "Некорректный корневой узел"
+        );
+    }
+
+    for (auto it = byId.constBegin();
+         it != byId.constEnd(); ++it)
+    {
+        int id = it.key();
+
+        if (id == rootId)
+            continue;
+
+        QJsonObject node = it.value();
+
+        int parentId =
+            node["parent_id"].toInt(-1);
+
+        if (parentId <= 0 ||
+            !byId.contains(parentId))
+        {
+            throw std::runtime_error(
+                "Родительский узел не найден"
+            );
+        }
+
+        if (node["type"].toString() == "section"){
+            throw std::runtime_error(
+                "Раздел должен находиться в корне"
+            );
+        }
+
+        if (byId.value(parentId)["type"].toString()
+            == "article")
+        {
+            throw std::runtime_error(
+                "Статья не может содержать вложенные узлы"
+            );
+        }
+
+        QSet<int> visited;
+
+        int current = id;
+
+        while (current != rootId){
+            if (visited.contains(current)){
+                throw std::runtime_error(
+                    "Обнаружен цикл в дереве"
+                );
+            }
+
+            visited.insert(current);
+
+            if (!byId.contains(current)){
+                throw std::runtime_error(
+                    "Нарушена иерархия узлов"
+                );
+            }
+
+            current = byId.value(current)
+                ["parent_id"].toInt(-1);
+        }
+    }
+}
 
 ExportService::ExportService(
     UserRole role,
@@ -47,11 +218,14 @@ QJsonObject ExportService::serializeNode(
     return object;
 }
 
-void ExportService::collectNodes(
-    int nodeId,
-    const QVector<Node>& nodes,
-    QJsonArray& result) const
-{
+void ExportService::collectNodes(int nodeId, const QVector<Node>& nodes, QJsonArray& result) const{
+    for (const QJsonValue& value : result){
+        if (value.toObject()["id"].toInt() == nodeId){
+            throw std::runtime_error(
+                "Обнаружен цикл при экспорте"
+            );
+        }
+    }
     for (const Node& node : nodes){
         if (node.id == nodeId){
             result.append(serializeNode(node));
@@ -113,6 +287,7 @@ int ExportService::exportSection(
 
     data["root_id"] = sectionId;
     data["nodes"] = exportedNodes;
+    validateExportData(data);
 
     QByteArray bytes =
         QJsonDocument(data).toJson(
@@ -148,6 +323,10 @@ int ExportService::exportSection(
         QJsonDocument(result).toJson(
             QJsonDocument::Indented
         );
+    
+    if (output.size() > MaxExportSize){
+        throw std::runtime_error("Размер экспортируемого файла превышает 64 МБ");
+    }
 
     if (file.write(output) != output.size()){
         throw std::runtime_error(
@@ -184,8 +363,19 @@ QJsonObject ExportService::openExport(
         );
     }
 
-    QByteArray bytes = file.readAll();
+    if (file.size() > MaxExportSize){
+        throw std::runtime_error(
+            "Размер файла превышает 64 МБ"
+        );
+    }
 
+    QByteArray bytes = file.read(MaxExportSize + 1);
+
+    if (bytes.size() > MaxExportSize){
+        throw std::runtime_error(
+            "Размер файла превышает 64 МБ"
+        );
+    }
     if (file.error() != QFileDevice::NoError){
         throw std::runtime_error(
             "Ошибка чтения файла"
@@ -254,13 +444,7 @@ QJsonObject ExportService::openExport(
         );
     }
 
-    if (!data["nodes"].isArray() ||
-        data["nodes"].toArray().isEmpty())
-    {
-        throw std::runtime_error(
-            "Файл не содержит узлов"
-        );
-    }
+    validateExportData(data);
 
     return data;
 }

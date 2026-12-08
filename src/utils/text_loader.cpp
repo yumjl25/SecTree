@@ -58,6 +58,12 @@ TextFile loadTextFile(const QString& path){
         );
     }
 
+    if (content.contains(QChar::Null)){
+        throw std::runtime_error(
+            "Файл содержит недопустимые нулевые символы"
+        );
+    }
+
     if (info.fileName().toUcs4().size() > 255){
         throw std::runtime_error(
             "Слишком длинное имя файла"
