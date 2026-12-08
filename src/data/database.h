@@ -1,7 +1,7 @@
 #pragma once
 #include <QString>
 
-class Database {
+class Database{
 public:
     static bool connect(QString& errorText);
     static bool connectReader(QString& errorText);

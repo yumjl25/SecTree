@@ -7,6 +7,5 @@ class AuditRepository{
 public:
     QVector<AuditEntry> loadAll() const;
 
-    void append(AuditEntry entry);
     void appendInTransaction(AuditEntry entry);
 };

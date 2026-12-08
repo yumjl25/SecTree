@@ -8,7 +8,7 @@
 #include "model/user_role.h"
 #include "services/audit_service.h"
 
-class ExportService {
+class ExportService{
 private:
     NodeRepository repository;
     UserRole m_role;
@@ -16,27 +16,13 @@ private:
 
     void requireAuthor() const;
 
-    QJsonObject serializeNode(
-        const Node& node
-    ) const;
+    QJsonObject serializeNode(const Node& node) const;
 
-    void collectNodes(
-        int nodeId,
-        const QVector<Node>& nodes,
-        QJsonArray& result
-    ) const;
+    void collectNodes(int nodeId, const QVector<Node>& nodes, QJsonArray& result) const;
 
 public:
-    explicit ExportService(
-        UserRole role,
-        const QString& login
-    );
-    int exportSection(
-        int sectionId,
-        const QString& path
-    ) const;
+    explicit ExportService(UserRole role, const QString& login);
+    int exportSection(int sectionId, const QString& path) const;
 
-    QJsonObject openExport(
-        const QString& path
-    ) const;
+    QJsonObject openExport(const QString& path) const;
 };

@@ -6,25 +6,6 @@
 #include <QVariant>
 #include <stdexcept>
 
-static void execute(QSqlQuery& q){
-    if (!q.exec()){
-        throw std::runtime_error(
-            q.lastError().text().toStdString()
-        );
-    }
-}
-
-static void prepareQuery(
-    QSqlQuery& q,
-    const QString& filename)
-{
-    if (!q.prepare(loadSql(filename))){
-        throw std::runtime_error(
-            q.lastError().text().toStdString()
-        );
-    }
-}
-
 bool UserRepository::userExists() const{
     QSqlQuery q;
 
@@ -32,17 +13,13 @@ bool UserRepository::userExists() const{
     execute(q);
 
     if (!q.next()){
-        throw std::runtime_error(
-            "Не удалось проверить наличие пользователя"
-        );
+        throw std::runtime_error("Не удалось проверить наличие пользователя");
     }
 
     return q.value(0).toBool();
 }
 
-std::optional<User> UserRepository::findByLogin(
-    const QString& login) const
-{
+std::optional<User> UserRepository::findByLogin(const QString& login) const{
     QSqlQuery q;
 
     prepareQuery(q, "find_user.sql");
@@ -79,9 +56,7 @@ int UserRepository::insertUser(const User& user){
     execute(q);
 
     if (!q.next()){
-        throw std::runtime_error(
-            "Не удалось получить ID пользователя"
-        );
+        throw std::runtime_error("Не удалось получить ID пользователя");
     }
 
     return q.value(0).toInt();
@@ -118,8 +93,6 @@ void UserRepository::changePassword(const User& user){
     execute(q);
 
     if (q.numRowsAffected() != 1){
-        throw std::runtime_error(
-            "Не удалось изменить пароль"
-        );
+        throw std::runtime_error("Не удалось изменить пароль");
     }
 }

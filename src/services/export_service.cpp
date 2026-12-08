@@ -6,41 +6,37 @@
 #include <QFile>
 #include <QHash>
 #include <QSet>
-#include <QFileInfo>
 #include <stdexcept>
 
 static constexpr qint64 MaxExportSize = 64LL * 1024 * 1024;
 
+static QString exportHash(const QJsonObject& data){
+    QByteArray bytes = QJsonDocument(data).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
 static void validateExportData(const QJsonObject& data){
     if (!data["nodes"].isArray()){
-        throw std::runtime_error(
-            "Некорректный список узлов"
-        );
+        throw std::runtime_error("Некорректный список узлов");
     }
 
     QJsonArray nodes = data["nodes"].toArray();
 
     if (nodes.isEmpty()){
-        throw std::runtime_error(
-            "Файл не содержит узлов"
-        );
+        throw std::runtime_error("Файл не содержит узлов");
     }
 
     int rootId = data["root_id"].toInt(-1);
 
     if (rootId <= 0){
-        throw std::runtime_error(
-            "Некорректный идентификатор корня"
-        );
+        throw std::runtime_error("Некорректный идентификатор корня");
     }
 
     QHash<int, QJsonObject> byId;
 
     for (const QJsonValue& value : nodes){
         if (!value.isObject()){
-            throw std::runtime_error(
-                "Некорректное описание узла"
-            );
+            throw std::runtime_error("Некорректное описание узла");
         }
 
         QJsonObject node = value.toObject();
@@ -48,53 +44,30 @@ static void validateExportData(const QJsonObject& data){
         int id = node["id"].toInt(-1);
 
         if (id <= 0 || byId.contains(id)){
-            throw std::runtime_error(
-                "Некорректный или повторяющийся ID"
-            );
+            throw std::runtime_error("Некорректный или повторяющийся ID");
         }
 
         QString type = node["type"].toString();
         QString title = node["title"].toString();
 
-        if (type != "section" &&
-            type != "subsection" &&
-            type != "article")
-        {
-            throw std::runtime_error(
-                "Неизвестный тип узла"
-            );
+        if (type != "section" && type != "subsection" && type != "article"){
+            throw std::runtime_error("Неизвестный тип узла");
         }
 
-        if (title.trimmed().isEmpty() ||
-            title.toUcs4().size() > 256 ||
-            title.contains(QChar::Null))
-        {
-            throw std::runtime_error(
-                "Некорректное название узла"
-            );
+        if (title.trimmed().isEmpty() || title.toUcs4().size() > 256 || title.contains(QChar::Null)){
+            throw std::runtime_error("Некорректное название узла");
         }
 
         if (type == "article"){
-            if (!node["content"].isString() ||
-                !node["source_filename"].isString())
-            {
-                throw std::runtime_error(
-                    "Некорректные данные статьи"
-                );
+            if (!node["content"].isString() || !node["source_filename"].isString()){
+                throw std::runtime_error("Некорректные данные статьи");
             }
 
             QString content = node["content"].toString();
-            QString filename =
-                node["source_filename"].toString();
+            QString filename = node["source_filename"].toString();
 
-            if (content.toUtf8().size() > 1024 * 1024 ||
-                content.contains(QChar::Null) ||
-                filename.toUcs4().size() > 255 ||
-                filename.contains(QChar::Null))
-            {
-                throw std::runtime_error(
-                    "Недопустимое содержимое статьи"
-                );
+            if (content.toUtf8().size() > 1024 * 1024 || content.contains(QChar::Null) || filename.toUcs4().size() > 255 || filename.contains(QChar::Null)){
+                throw std::runtime_error("Недопустимое содержимое статьи");
             }
         }
 
@@ -102,24 +75,16 @@ static void validateExportData(const QJsonObject& data){
     }
 
     if (!byId.contains(rootId)){
-        throw std::runtime_error(
-            "Корневой узел не найден"
-        );
+        throw std::runtime_error("Корневой узел не найден");
     }
 
     QJsonObject root = byId.value(rootId);
 
-    if (root["type"].toString() != "section" ||
-        !root["parent_id"].isNull())
-    {
-        throw std::runtime_error(
-            "Некорректный корневой узел"
-        );
+    if (root["type"].toString() != "section" || !root["parent_id"].isNull()){
+        throw std::runtime_error("Некорректный корневой узел");
     }
 
-    for (auto it = byId.constBegin();
-         it != byId.constEnd(); ++it)
-    {
+    for (auto it = byId.constBegin(); it != byId.constEnd(); ++it){
         int id = it.key();
 
         if (id == rootId)
@@ -127,29 +92,18 @@ static void validateExportData(const QJsonObject& data){
 
         QJsonObject node = it.value();
 
-        int parentId =
-            node["parent_id"].toInt(-1);
+        int parentId = node["parent_id"].toInt(-1);
 
-        if (parentId <= 0 ||
-            !byId.contains(parentId))
-        {
-            throw std::runtime_error(
-                "Родительский узел не найден"
-            );
+        if (parentId <= 0 || !byId.contains(parentId)){
+            throw std::runtime_error("Родительский узел не найден");
         }
 
         if (node["type"].toString() == "section"){
-            throw std::runtime_error(
-                "Раздел должен находиться в корне"
-            );
+            throw std::runtime_error("Раздел должен находиться в корне");
         }
 
-        if (byId.value(parentId)["type"].toString()
-            == "article")
-        {
-            throw std::runtime_error(
-                "Статья не может содержать вложенные узлы"
-            );
+        if (byId.value(parentId)["type"].toString() == "article"){
+            throw std::runtime_error("Статья не может содержать вложенные узлы");
         }
 
         QSet<int> visited;
@@ -158,43 +112,30 @@ static void validateExportData(const QJsonObject& data){
 
         while (current != rootId){
             if (visited.contains(current)){
-                throw std::runtime_error(
-                    "Обнаружен цикл в дереве"
-                );
+                throw std::runtime_error("Обнаружен цикл в дереве");
             }
 
             visited.insert(current);
 
             if (!byId.contains(current)){
-                throw std::runtime_error(
-                    "Нарушена иерархия узлов"
-                );
+                throw std::runtime_error("Нарушена иерархия узлов");
             }
 
-            current = byId.value(current)
-                ["parent_id"].toInt(-1);
+            current = byId.value(current)["parent_id"].toInt(-1);
         }
     }
 }
 
-ExportService::ExportService(
-    UserRole role,
-    const QString& login)
-    : m_role(role), m_login(login)
-{
+ExportService::ExportService(UserRole role, const QString& login) : m_role(role), m_login(login){
 }
 
 void ExportService::requireAuthor() const{
     if (m_role != UserRole::Author){
-        throw std::runtime_error(
-            "Недостаточно прав для выполнения операции"
-        );
+        throw std::runtime_error("Недостаточно прав для выполнения операции");
     }
 }
 
-QJsonObject ExportService::serializeNode(
-    const Node& node) const
-{
+QJsonObject ExportService::serializeNode(const Node& node) const{
     QJsonObject object;
 
     object["id"] = node.id;
@@ -208,11 +149,9 @@ QJsonObject ExportService::serializeNode(
     object["title"] = node.title;
 
     if (node.type == NodeType::Article){
-        object["content"] =
-            repository.articleText(node.id);
+        object["content"] = repository.articleText(node.id);
 
-        object["source_filename"] =
-            node.sourceFilename;
+        object["source_filename"] = node.sourceFilename;
     }
 
     return object;
@@ -221,9 +160,7 @@ QJsonObject ExportService::serializeNode(
 void ExportService::collectNodes(int nodeId, const QVector<Node>& nodes, QJsonArray& result) const{
     for (const QJsonValue& value : result){
         if (value.toObject()["id"].toInt() == nodeId){
-            throw std::runtime_error(
-                "Обнаружен цикл при экспорте"
-            );
+            throw std::runtime_error("Обнаружен цикл при экспорте");
         }
     }
     for (const Node& node : nodes){
@@ -234,22 +171,13 @@ void ExportService::collectNodes(int nodeId, const QVector<Node>& nodes, QJsonAr
     }
 
     for (const Node& node : nodes){
-        if (node.parentId.has_value() &&
-            node.parentId.value() == nodeId)
-        {
-            collectNodes(
-                node.id,
-                nodes,
-                result
-            );
+        if (node.parentId.has_value() && node.parentId.value() == nodeId){
+            collectNodes(node.id, nodes, result);
         }
     }
 }
 
-int ExportService::exportSection(
-    int sectionId,
-    const QString& path) const
-{
+int ExportService::exportSection(int sectionId, const QString& path) const{
     requireAuthor();
 
     QVector<Node> nodes = repository.loadAll();
@@ -259,9 +187,7 @@ int ExportService::exportSection(
     for (const Node& node : nodes){
         if (node.id == sectionId){
             if (node.type != NodeType::Section){
-                throw std::runtime_error(
-                    "Для экспорта необходимо выбрать раздел"
-                );
+                throw std::runtime_error("Для экспорта необходимо выбрать раздел");
             }
 
             found = true;
@@ -270,18 +196,12 @@ int ExportService::exportSection(
     }
 
     if (!found){
-        throw std::runtime_error(
-            "Раздел не найден"
-        );
+        throw std::runtime_error("Раздел не найден");
     }
 
     QJsonArray exportedNodes;
 
-    collectNodes(
-        sectionId,
-        nodes,
-        exportedNodes
-    );
+    collectNodes(sectionId, nodes, exportedNodes);
 
     QJsonObject data;
 
@@ -289,22 +209,11 @@ int ExportService::exportSection(
     data["nodes"] = exportedNodes;
     validateExportData(data);
 
-    QByteArray bytes =
-        QJsonDocument(data).toJson(
-            QJsonDocument::Compact
-        );
-
-    QByteArray hash =
-        QCryptographicHash::hash(
-            bytes,
-            QCryptographicHash::Sha256
-        ).toHex();
-
     QJsonObject header;
 
     header["format"] = "SecTree";
     header["version"] = 1;
-    header["sha256"] = QString::fromLatin1(hash);
+    header["sha256"] = exportHash(data);
 
     QJsonObject result;
 
@@ -314,134 +223,80 @@ int ExportService::exportSection(
     QSaveFile file(path);
 
     if (!file.open(QIODevice::WriteOnly)){
-        throw std::runtime_error(
-            "Не удалось создать файл экспорта"
-        );
+        throw std::runtime_error("Не удалось создать файл экспорта");
     }
 
-    QByteArray output =
-        QJsonDocument(result).toJson(
-            QJsonDocument::Indented
-        );
-    
+    QByteArray output = QJsonDocument(result).toJson(QJsonDocument::Indented);
+
     if (output.size() > MaxExportSize){
         throw std::runtime_error("Размер экспортируемого файла превышает 64 МБ");
     }
 
     if (file.write(output) != output.size()){
-        throw std::runtime_error(
-            "Ошибка записи файла"
-        );
+        throw std::runtime_error("Ошибка записи файла");
     }
 
     if (!file.commit()){
-        throw std::runtime_error(
-            "Не удалось сохранить файл"
-        );
+        throw std::runtime_error("Не удалось сохранить файл");
     }
     AuditService audit;
 
-    audit.log(
-        m_login,
-        "EXPORT",
-        "SUCCESS",
-        sectionId
-    );
+    audit.log(m_login, "EXPORT", "SUCCESS", sectionId);
     return exportedNodes.size();
 }
 
-QJsonObject ExportService::openExport(
-    const QString& path) const
-{
+QJsonObject ExportService::openExport(const QString& path) const{
     requireAuthor();
 
     QFile file(path);
 
     if (!file.open(QIODevice::ReadOnly)){
-        throw std::runtime_error(
-            "Не удалось открыть файл"
-        );
+        throw std::runtime_error("Не удалось открыть файл");
     }
 
     if (file.size() > MaxExportSize){
-        throw std::runtime_error(
-            "Размер файла превышает 64 МБ"
-        );
+        throw std::runtime_error("Размер файла превышает 64 МБ");
     }
 
     QByteArray bytes = file.read(MaxExportSize + 1);
 
     if (bytes.size() > MaxExportSize){
-        throw std::runtime_error(
-            "Размер файла превышает 64 МБ"
-        );
+        throw std::runtime_error("Размер файла превышает 64 МБ");
     }
     if (file.error() != QFileDevice::NoError){
-        throw std::runtime_error(
-            "Ошибка чтения файла"
-        );
+        throw std::runtime_error("Ошибка чтения файла");
     }
 
     file.close();
 
     QJsonParseError error;
 
-    QJsonDocument document =
-        QJsonDocument::fromJson(bytes, &error);
+    QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
 
-    if (error.error != QJsonParseError::NoError ||
-        !document.isObject())
-    {
-        throw std::runtime_error(
-            "Некорректный формат файла SecTree"
-        );
+    if (error.error != QJsonParseError::NoError || !document.isObject()){
+        throw std::runtime_error("Некорректный формат файла SecTree");
     }
 
     QJsonObject root = document.object();
 
-    if (!root["header"].isObject() ||
-        !root["data"].isObject())
-    {
-        throw std::runtime_error(
-            "Нарушена структура файла"
-        );
+    if (!root["header"].isObject() || !root["data"].isObject()){
+        throw std::runtime_error("Нарушена структура файла");
     }
 
-    QJsonObject header =
-        root["header"].toObject();
+    QJsonObject header = root["header"].toObject();
 
-    if (header["format"].toString() != "SecTree" ||
-        header["version"].toInt() != 1)
-    {
-        throw std::runtime_error(
-            "Неподдерживаемый формат файла"
-        );
+    if (header["format"].toString() != "SecTree" || header["version"].toInt() != 1){
+        throw std::runtime_error("Неподдерживаемый формат файла");
     }
 
-    QJsonObject data =
-        root["data"].toObject();
+    QJsonObject data = root["data"].toObject();
 
-    QByteArray dataBytes =
-        QJsonDocument(data).toJson(
-            QJsonDocument::Compact
-        );
+    QString actualHash = exportHash(data);
 
-    QString actualHash =
-        QString::fromLatin1(
-            QCryptographicHash::hash(
-                dataBytes,
-                QCryptographicHash::Sha256
-            ).toHex()
-        );
-
-    QString expectedHash =
-        header["sha256"].toString();
+    QString expectedHash = header["sha256"].toString();
 
     if (actualHash != expectedHash){
-        throw std::runtime_error(
-            "Нарушена целостность файла. "
-            "Контрольная сумма не совпадает"
-        );
+        throw std::runtime_error("Нарушена целостность файла. " "Контрольная сумма не совпадает");
     }
 
     validateExportData(data);

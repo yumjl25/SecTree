@@ -1,5 +1,9 @@
 #include "main_window.h"
 #include <QHash>
+#include <QStyle>
+#include <QToolButton>
+#include <QMenu>
+#include <QTextDocument>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTextBrowser>
@@ -33,32 +37,28 @@
 #include <QSignalBlocker>
 #include <algorithm>
 
-namespace {
+namespace{
 
-class SortableTreeItem : public QTreeWidgetItem {
+int compareItems(const QTreeWidgetItem& a, const QTreeWidgetItem& b, int column){
+    if (column == 1){
+        int first = a.data(1, Qt::UserRole).toInt();
+        int second = b.data(1, Qt::UserRole).toInt();
+        return (first > second) - (first < second);
+    }
+    if (column == 2 || column == 3){
+        QDateTime first = a.data(column, Qt::UserRole).toDateTime();
+        QDateTime second = b.data(column, Qt::UserRole).toDateTime();
+        return (first > second) - (first < second);
+    }
+    return QString::localeAwareCompare(a.text(column), b.text(column));
+}
+
+class SortableTreeItem : public QTreeWidgetItem{
 public:
     using QTreeWidgetItem::QTreeWidgetItem;
 
-    bool operator<(
-        const QTreeWidgetItem& other
-    ) const override
-    {
-        int column = treeWidget()->sortColumn();
-
-        if (column == 2 || column == 3){
-            return data(column, Qt::UserRole).toDateTime()
-                < other.data(column, Qt::UserRole).toDateTime();
-        }
-
-        if (column == 1){
-            return data(1, Qt::UserRole).toInt()
-                < other.data(1, Qt::UserRole).toInt();
-        }
-
-        return QString::localeAwareCompare(
-            text(column),
-            other.text(column)
-        ) < 0;
+    bool operator<(const QTreeWidgetItem& other) const override{
+        return compareItems(*this, other, treeWidget()->sortColumn()) < 0;
     }
 };
 
@@ -70,26 +70,21 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
             ? "Автор"
             : "Читатель";
 
-    setWindowTitle(
-        "SecTree — " + roleName + " (" + m_login + ")"
-    );
-    resize(900, 560);
+    setWindowTitle("SecTree — " + roleName + " (" + m_login + ")");
+    resize(1180, 740);
+    setMinimumSize(820, 540);
 
     m_tree = new QTreeWidget;
-    m_tree->setHeaderLabels({
-        "Название",
-        "Тип",
-        "Создан",
-        "Изменён"
-    });
+    m_tree->setHeaderLabels({"Название", "Тип", "Создан", "Изменён"});
     m_tree->setColumnWidth(0, 260);
     m_tree->setColumnHidden(2, true);
-    m_tree->setColumnHidden(3, true);    
-    m_tree->setColumnWidth(0, 260);
+    m_tree->setColumnHidden(3, true);
     m_tree->setSortingEnabled(true);
     m_tree->sortItems(0, Qt::AscendingOrder);
 
     m_view = new QTextBrowser;
+    m_view->setObjectName("articleView");
+    m_view->document()->setDocumentMargin(24);
     m_view->setPlaceholderText("Выберите статью в дереве слева");
 
     auto *splitter = new QSplitter;
@@ -104,16 +99,21 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
     searchLayout->addWidget(searchButton);
 
     auto *leftPanel = new QWidget;
+    leftPanel->setObjectName("navigation");
     auto *leftLayout = new QVBoxLayout(leftPanel);
-    
+    leftLayout->setContentsMargins(14, 14, 14, 14);
+    leftLayout->setSpacing(9);
+    auto* brand = new QLabel("SecTree");
+    brand->setObjectName("brand");
+    leftLayout->addWidget(brand);
+    auto* subtitle = new QLabel("БАЗА ЗНАНИЙ");
+    subtitle->setObjectName("navCaption");
+    leftLayout->addWidget(subtitle);
 
     leftLayout->addLayout(searchLayout);
     m_searchMode = new QComboBox;
 
-    m_searchMode->addItems({
-        "По названию",
-        "По тексту статьи"
-    });
+    m_searchMode->addItems({"По названию", "По тексту статьи"});
 
     leftLayout->addWidget(m_searchMode);
 
@@ -124,59 +124,48 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
 
     leftLayout->addWidget(m_searchResults);
 
-    connect(
-        m_searchMode,
-        &QComboBox::currentIndexChanged,
-        this,
-        [this](int){
-            onSearch();
-        }
-    );
+    connect(m_searchMode, &QComboBox::currentIndexChanged, this, &MainWindow::onSearch);
     m_filter = new QComboBox;
 
-    m_filter->addItems({
-        "Все узлы",
-        "Разделы",
-        "Подразделы",
-        "Статьи"
-    });
+    m_filter->addItems({"Все узлы", "Разделы", "Подразделы", "Статьи"});
 
-    leftLayout->addWidget(m_filter);
+    auto* filterButton = new QToolButton;
+    filterButton->setText("Фильтры и сортировка");
+    filterButton->setCheckable(true);
+    filterButton->setArrowType(Qt::RightArrow);
+    filterButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    leftLayout->addWidget(filterButton);
+    auto* filterPanel = new QWidget;
+    auto* filterLayout = new QVBoxLayout(filterPanel);
+    filterLayout->setContentsMargins(0, 0, 0, 0);
+    filterLayout->addWidget(m_filter);
+    leftLayout->addWidget(filterPanel);
+    filterPanel->hide();
+    connect(filterButton, &QToolButton::toggled, filterPanel, &QWidget::setVisible);
+    connect(filterButton, &QToolButton::toggled, this, [filterButton](bool expanded){
+        filterButton->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+    });
 
     m_sortField = new QComboBox;
 
-    m_sortField->addItems({
-        "По названию",
-        "По типу",
-        "По дате создания",
-        "По дате изменения"
-    });
+    m_sortField->addItems({"По названию", "По типу", "По дате создания", "По дате изменения"});
 
     m_sortOrder = new QComboBox;
 
-    m_sortOrder->addItems({
-        "По возрастанию",
-        "По убыванию"
-    });
+    m_sortOrder->addItems({"По возрастанию", "По убыванию"});
 
     auto* sortLayout = new QHBoxLayout;
 
     sortLayout->addWidget(m_sortField);
     sortLayout->addWidget(m_sortOrder);
 
-    leftLayout->addLayout(sortLayout);
+    filterLayout->addLayout(sortLayout);
 
-    m_dateFilter = new QCheckBox(
-        "Фильтровать по дате изменения"
-    );
+    m_dateFilter = new QCheckBox("Фильтровать по дате изменения");
 
-    m_dateFrom = new QDateEdit(
-        QDate::currentDate().addMonths(-1)
-    );
+    m_dateFrom = new QDateEdit(QDate::currentDate().addMonths(-1));
 
-    m_dateTo = new QDateEdit(
-        QDate::currentDate()
-    );
+    m_dateTo = new QDateEdit(QDate::currentDate());
 
     m_dateFrom->setCalendarPopup(true);
     m_dateTo->setCalendarPopup(true);
@@ -195,238 +184,174 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
     dateLayout->addWidget(new QLabel("По:"));
     dateLayout->addWidget(m_dateTo);
 
-    leftLayout->addWidget(m_dateFilter);
-    leftLayout->addLayout(dateLayout);
+    filterLayout->addWidget(m_dateFilter);
+    filterLayout->addLayout(dateLayout);
 
-    connect(m_filter, &QComboBox::currentIndexChanged,
-            this, [this](int) {
-        onSearch();
-    });
+    connect(m_filter, &QComboBox::currentIndexChanged, this, &MainWindow::onSearch);
     leftLayout->addWidget(m_tree);
 
     splitter->addWidget(leftPanel);
 
-    connect(searchButton, &QPushButton::clicked,
-            this, &MainWindow::onSearch);
+    connect(searchButton, &QPushButton::clicked, this, &MainWindow::onSearch);
 
-    connect(m_search, &QLineEdit::returnPressed,
-            this, &MainWindow::onSearch);
+    connect(m_search, &QLineEdit::returnPressed, this, &MainWindow::onSearch);
 
     connect(m_search, &QLineEdit::textChanged,
-            this, [this](const QString& text) {
+            this, [this](const QString& text){
         if (text.trimmed().isEmpty())
             onSearch();
     });
     splitter->addWidget(m_view);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({430, 470});
+    splitter->setSizes({460, 720});
+    splitter->setChildrenCollapsible(false);
     setCentralWidget(splitter);
 
     statusBar()->showMessage("БД: подключена");
+    statusBar()->addPermanentWidget(new QLabel("●  PostgreSQL   |   " + roleName + "   |   " + m_login));
 
-    connect(m_tree, &QTreeWidget::itemSelectionChanged,
-            this, &MainWindow::onSelectionChanged);
+    connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onSelectionChanged);
 
-    auto *toolbar = addToolBar("Управление");
-    toolbar->setMovable(false);
+    setupToolbar();
 
-    if (m_role == UserRole::Author){
-        toolbar->addAction(
-            "Добавить",
-            this, &MainWindow::onAddNode
-        );
+    connect(m_searchResults, &QListWidget::itemClicked, this, &MainWindow::onResultClicked);
+    connect(m_sortField, &QComboBox::currentIndexChanged, this, &MainWindow::onSearch);
 
-        toolbar->addAction(
-            "Изменить",
-            this, &MainWindow::onEditNode
-        );
+    connect(m_sortOrder, &QComboBox::currentIndexChanged, this, &MainWindow::onSearch);
 
-        toolbar->addAction(
-            "Переместить",
-            this, &MainWindow::onMoveNode
-        );
+    connect(m_dateFilter, &QCheckBox::toggled, this, &MainWindow::onDateFilterChanged);
 
-        toolbar->addAction(
-            "Удалить",
-            this, &MainWindow::onDeleteNode
-        );
+    connect(m_dateFrom, &QDateEdit::dateChanged, this, &MainWindow::onDateFromChanged);
 
-        toolbar->addSeparator();
+    connect(m_dateTo, &QDateEdit::dateChanged, this, &MainWindow::onDateToChanged);
 
-        toolbar->addAction(
-            "Экспорт раздела",
-            this, &MainWindow::onExportSection
-        );
-
-        toolbar->addAction(
-            "Открыть файл экспорта",
-            this, &MainWindow::onOpenExport
-        );
-
-        toolbar->addSeparator();
-
-        toolbar->addAction(
-            "Журнал аудита",
-            this, &MainWindow::onShowAudit
-        );
-
-        toolbar->addAction(
-            "Проверить целостность",
-            this, &MainWindow::onCheckIntegrity
-        );
-
-        toolbar->addAction(
-            "Сменить пароль",
-            this, &MainWindow::onChangePassword
-        );
-
-        toolbar->addSeparator();
-    }
-
-    toolbar->addAction("Обновить", this, [this](){
-        try {
-            loadTree();
-        }
-        catch (const std::exception& e){
-            QMessageBox::critical(
-                this,
-                "Ошибка",
-                QString::fromUtf8(e.what())
-            );
-        }
-    });
-
-    toolbar->addAction(
-        "Сводка по базе",
-        this, &MainWindow::onSummary
-    );
-
-    toolbar->addAction(
-        "Выход",
-        this, &QWidget::close
-    );
-
-    connect(
-        m_searchResults,
-        &QListWidget::itemClicked,
-        this,
-        [this](QListWidgetItem* result){
-
-            if (!result->data(Qt::UserRole).isValid())
-                return;
-
-            int id =
-                result->data(Qt::UserRole).toInt();
-
-            QTreeWidgetItemIterator it(m_tree);
-
-            while (*it){
-                QTreeWidgetItem* item = *it;
-
-                if (item->data(0, Qt::UserRole).toInt() == id){
-
-                    m_tree->setCurrentItem(item);
-                    m_tree->scrollToItem(item);
-
-                    return;
-                }
-
-                ++it;
-            }
-        }
-    );
-        connect(
-        m_sortField,
-        &QComboBox::currentIndexChanged,
-        this,
-        [this](int){
-            onSearch();
-        }
-    );
-
-    connect(
-        m_sortOrder,
-        &QComboBox::currentIndexChanged,
-        this,
-        [this](int){
-            onSearch();
-        }
-    );
-
-    connect(
-        m_dateFilter,
-        &QCheckBox::toggled,
-        this,
-        [this](bool enabled){
-            m_dateFrom->setEnabled(enabled);
-            m_dateTo->setEnabled(enabled);
-
-            onSearch();
-        }
-    );
-
-    connect(
-        m_dateFrom,
-        &QDateEdit::dateChanged,
-        this,
-        [this](const QDate& date){
-            if (date > m_dateTo->date()){
-                QSignalBlocker blocker(m_dateTo);
-                m_dateTo->setDate(date);
-            }
-
-            onSearch();
-        }
-    );
-
-    connect(
-        m_dateTo,
-        &QDateEdit::dateChanged,
-        this,
-        [this](const QDate& date){
-            if (date < m_dateFrom->date()){
-                QSignalBlocker blocker(m_dateFrom);
-                m_dateFrom->setDate(date);
-            }
-
-            onSearch();
-        }
-    );
-
-    connect(
-        m_tree->header(),
-        &QHeaderView::sortIndicatorChanged,
-        this,
-        [this](int column, Qt::SortOrder order){
-            int orderIndex =
-                order == Qt::AscendingOrder ? 0 : 1;
-
-            if (m_sortField->currentIndex() == column &&
-                m_sortOrder->currentIndex() == orderIndex)
-            {
-                return;
-            }
-
-            QSignalBlocker fieldBlocker(m_sortField);
-            QSignalBlocker orderBlocker(m_sortOrder);
-
-            m_sortField->setCurrentIndex(column);
-            m_sortOrder->setCurrentIndex(orderIndex);
-
-            onSearch();
-        }
-    );
+    connect(m_tree->header(), &QHeaderView::sortIndicatorChanged, this, &MainWindow::onSortChanged);
 
     loadTree();
 }
 
+void MainWindow::onResultClicked(QListWidgetItem* result){
+    if (!result->data(Qt::UserRole).isValid())
+        return;
+
+    int id = result->data(Qt::UserRole).toInt();
+
+    QTreeWidgetItemIterator it(m_tree);
+
+    while (*it){
+        QTreeWidgetItem* item = *it;
+
+        if (item->data(0, Qt::UserRole).toInt() == id){
+
+            m_tree->setCurrentItem(item);
+            m_tree->scrollToItem(item);
+
+            return;
+        }
+
+        ++it;
+    }
+}
+
+void MainWindow::onDateFilterChanged(bool enabled){
+    m_dateFrom->setEnabled(enabled);
+    m_dateTo->setEnabled(enabled);
+
+    onSearch();
+}
+
+void MainWindow::onDateFromChanged(const QDate& date){
+    if (date > m_dateTo->date()){
+        QSignalBlocker blocker(m_dateTo);
+        m_dateTo->setDate(date);
+    }
+
+    onSearch();
+}
+
+void MainWindow::onDateToChanged(const QDate& date){
+    if (date < m_dateFrom->date()){
+        QSignalBlocker blocker(m_dateFrom);
+        m_dateFrom->setDate(date);
+    }
+
+    onSearch();
+}
+
+void MainWindow::onSortChanged(int column, Qt::SortOrder order){
+    int orderIndex = order == Qt::AscendingOrder ? 0 : 1;
+
+    if (m_sortField->currentIndex() == column && m_sortOrder->currentIndex() == orderIndex){
+        return;
+    }
+
+    QSignalBlocker fieldBlocker(m_sortField);
+    QSignalBlocker orderBlocker(m_sortOrder);
+
+    m_sortField->setCurrentIndex(column);
+    m_sortOrder->setCurrentIndex(orderIndex);
+
+    onSearch();
+}
+
+void MainWindow::setupToolbar(){
+    auto *toolbar = addToolBar("Управление");
+    toolbar->setMovable(false);
+    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toolbar->setIconSize(QSize(18, 18));
+
+    if (m_role == UserRole::Author){
+        toolbar->addAction(style()->standardIcon(QStyle::SP_FileDialogNewFolder), "Добавить", this, &MainWindow::onAddNode);
+
+        toolbar->addAction(style()->standardIcon(QStyle::SP_FileDialogDetailedView), "Изменить", this, &MainWindow::onEditNode);
+
+        toolbar->addAction(style()->standardIcon(QStyle::SP_ArrowForward), "Переместить", this, &MainWindow::onMoveNode);
+
+        toolbar->addAction(style()->standardIcon(QStyle::SP_TrashIcon), "Удалить", this, &MainWindow::onDeleteNode);
+
+        toolbar->addSeparator();
+
+        auto* fileButton = new QToolButton(toolbar);
+        fileButton->setText("Файл");
+        fileButton->setPopupMode(QToolButton::InstantPopup);
+        auto* fileMenu = new QMenu(fileButton);
+        fileMenu->addAction("Экспорт раздела", this, &MainWindow::onExportSection);
+        fileMenu->addAction("Открыть файл экспорта", this, &MainWindow::onOpenExport);
+        fileButton->setMenu(fileMenu);
+        toolbar->addWidget(fileButton);
+
+        auto* securityButton = new QToolButton(toolbar);
+        securityButton->setText("Безопасность");
+        securityButton->setPopupMode(QToolButton::InstantPopup);
+        auto* securityMenu = new QMenu(securityButton);
+        securityMenu->addAction("Журнал аудита", this, &MainWindow::onShowAudit);
+        securityMenu->addAction("Проверить целостность", this, &MainWindow::onCheckIntegrity);
+        securityMenu->addAction("Сменить пароль", this, &MainWindow::onChangePassword);
+        securityButton->setMenu(securityMenu);
+        toolbar->addWidget(securityButton);
+
+        toolbar->addSeparator();
+    }
+
+    toolbar->addAction(style()->standardIcon(QStyle::SP_BrowserReload), "Обновить", this, [this](){
+        try{
+            loadTree();
+        }
+        catch (const std::exception& e){
+            QMessageBox::critical(this, "Ошибка", QString::fromUtf8(e.what()));
+        }
+    });
+
+    toolbar->addAction(style()->standardIcon(QStyle::SP_FileDialogInfoView), "Сводка по базе", this, &MainWindow::onSummary);
+
+    toolbar->addAction(style()->standardIcon(QStyle::SP_DialogCloseButton), "Выход", this, &QWidget::close);
+}
 
 void MainWindow::loadTree(){
     m_tree->setSortingEnabled(false);
     m_tree->clear();
 
-    const QVector<Node> nodes =
-        m_service.loadAll();
+    const QVector<Node> nodes = m_service.loadAll();
 
     QHash<int, QTreeWidgetItem*> items;
 
@@ -440,27 +365,16 @@ void MainWindow::loadTree(){
             }
         );
 
-        item->setData(
-            0, Qt::UserRole, n.id
-        );
+        item->setIcon(0, style()->standardIcon(n.type == NodeType::Article ? QStyle::SP_FileIcon : QStyle::SP_DirIcon));
+        item->setData(0, Qt::UserRole, n.id);
 
-        item->setData(
-            1, Qt::UserRole,
-            static_cast<int>(n.type)
-        );
+        item->setData(1, Qt::UserRole, static_cast<int>(n.type));
 
-        item->setData(
-            0, Qt::UserRole + 1,
-            n.sourceFilename
-        );
+        item->setData(0, Qt::UserRole + 1, n.sourceFilename);
 
-        item->setData(
-            2, Qt::UserRole, n.createdAt
-        );
+        item->setData(2, Qt::UserRole, n.createdAt);
 
-        item->setData(
-            3, Qt::UserRole, n.updatedAt
-        );
+        item->setData(3, Qt::UserRole, n.updatedAt);
 
         items.insert(n.id, item);
     }
@@ -469,7 +383,7 @@ void MainWindow::loadTree(){
         if (!n.parentId){
             m_tree->addTopLevelItem(items[n.id]);
         }
-        else {
+        else{
             items[*n.parentId]->addChild(items[n.id]);
         }
     }
@@ -481,8 +395,7 @@ void MainWindow::loadTree(){
 }
 
 void MainWindow::onSelectionChanged(){
-    const auto selected =
-        m_tree->selectedItems();
+    const auto selected = m_tree->selectedItems();
 
     if (selected.isEmpty()){
         m_view->clear();
@@ -491,62 +404,54 @@ void MainWindow::onSelectionChanged(){
 
     QTreeWidgetItem* item = selected.first();
 
-    const int id =
-        item->data(0, Qt::UserRole).toInt();
+    const int id = item->data(0, Qt::UserRole).toInt();
+    const auto type = static_cast<NodeType>(item->data(1, Qt::UserRole).toInt());
 
-    const auto type = static_cast<NodeType>(
-        item->data(1, Qt::UserRole).toInt()
-    );
+    QString html = "<h1 style='font-size:28px; color:#17283e; margin-bottom:16px;'>";
+    html += item->text(0).toHtmlEscaped() + "</h1>";
 
-    QString text = item->text(0) + "\n\n";
+    html += "<p style='color:#64748b; font-size:12px; line-height:160%;'>";
 
-    text += "Тип: " +
-        nodeTypeRussian(type) + "\n";
+    html += "<b>Тип:</b> " + nodeTypeRussian(type).toHtmlEscaped() + "<br>";
+    html += "<b>Путь:</b> " + nodePath(item).toHtmlEscaped() + "<br>";
+    html += "<b>Дата создания:</b> " + item->text(2).toHtmlEscaped() + "<br>";
+    html += "<b>Дата изменения:</b> " + item->text(3).toHtmlEscaped();
 
-    text += "Путь: " +
-        nodePath(item) + "\n";
-
-    text += "Дата создания: " +
-        item->text(2) + "\n";
-
-    text += "Дата изменения: " +
-        item->text(3) + "\n";
-
-    try {
+    try{
         if (type == NodeType::Article){
-            QString filename = item->data(
-                0, Qt::UserRole + 1
-            ).toString();
+            QString filename = item->data(0, Qt::UserRole + 1).toString();
 
             if (!filename.isEmpty()){
-                text += "Исходный файл: " +
-                    filename + "\n";
+                html += "<br><b>Исходный файл:</b> " + filename.toHtmlEscaped();
             }
 
-            text += "\n";
-            text += m_service.articleText(id);
+            html += "</p><hr style='color:#d6e0ea;'>";
+
+            QString content = m_service.articleText(id).toHtmlEscaped();
+            content.replace("\n", "<br>");
+
+            html += "<p style='font-size:15px; color:#26364a; line-height:160%;'>";
+            html += content + "</p>";
+        }
+        else{
+            html += "</p>";
         }
 
-        m_view->setPlainText(text);
+        m_view->setHtml(html);
     }
     catch (const std::exception& e){
         m_view->clear();
-
-        QMessageBox::warning(
-            this,
-            "Ошибка",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
-int MainWindow::selectedId() const {
+int MainWindow::selectedId() const{
     auto items = m_tree->selectedItems();
 
     if (items.isEmpty())
         return 0;
 
-    return items.first() ->data(0, Qt::UserRole).toInt();
+    return items.first()->data(0, Qt::UserRole).toInt();
 }
 
 void MainWindow::onAddNode(){
@@ -563,27 +468,20 @@ void MainWindow::onAddNode(){
 
     Node node;
 
-    node.type = static_cast<NodeType>(
-        types.indexOf(type)
-    );
+    node.type = static_cast<NodeType>(types.indexOf(type));
 
-    if (node.type != NodeType::Section) {
+    if (node.type != NodeType::Section){
         int id = selectedId();
 
-        if (id == 0) {
-            QMessageBox::warning(this, "Ошибка",
-                "Выберите родительский узел");
+        if (id == 0){
+            QMessageBox::warning(this, "Ошибка", "Выберите родительский узел");
             return;
         }
 
         node.parentId = id;
     }
 
-    node.title = QInputDialog::getText(
-        this, "Добавление узла",
-        "Название:", QLineEdit::Normal,
-        QString(), &ok
-    );
+    node.title = QInputDialog::getText(this, "Добавление узла", "Название:", QLineEdit::Normal, QString(), &ok);
 
     if (!ok)
         return;
@@ -595,43 +493,35 @@ void MainWindow::onAddNode(){
             return;
     }
 
-    try {
+    try{
         m_service.addNode(node, content);
         loadTree();
 
-        statusBar()->showMessage(
-            "Узел добавлен", 5000
-        );
+        statusBar()->showMessage("Узел добавлен", 5000);
     }
-    catch (const std::exception& e) {
-        QMessageBox::warning(this, "Ошибка",
-            QString::fromUtf8(e.what()));
+    catch (const std::exception& e){
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
 void MainWindow::onEditNode(){
     int id = selectedId();
 
-    if (id == 0) {
-        QMessageBox::warning(this, "Ошибка",
-            "Выберите узел");
+    if (id == 0){
+        QMessageBox::warning(this, "Ошибка", "Выберите узел");
         return;
     }
 
-    try {
+    try{
         QVector<Node> nodes = m_service.loadAll();
 
-        for (Node node : nodes) {
+        for (Node node : nodes){
             if (node.id != id)
                 continue;
 
             bool ok;
 
-            node.title = QInputDialog::getText(
-                this, "Редактирование",
-                "Название:", QLineEdit::Normal,
-                node.title, &ok
-            );
+            node.title = QInputDialog::getText(this, "Редактирование", "Название:", QLineEdit::Normal, node.title, &ok);
 
             if (!ok)
                 return;
@@ -645,30 +535,20 @@ void MainWindow::onEditNode(){
                     return;
             }
 
-            auto answer = QMessageBox::question(
-                this,
-                "Подтверждение изменений",
-                "Сохранить изменения узла «" +
-                    node.title + "»?",
-                QMessageBox::Yes | QMessageBox::No,
-                QMessageBox::No
-            );
+            auto answer = QMessageBox::question(this, "Подтверждение изменений", "Сохранить изменения узла «" + node.title + "»?", QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
             if (answer != QMessageBox::Yes)
                 return;
             m_service.editNode(node, content);
             loadTree();
 
-            statusBar()->showMessage(
-                "Узел изменён", 5000
-            );
+            statusBar()->showMessage("Узел изменён", 5000);
 
             return;
         }
     }
-    catch (const std::exception& e) {
-        QMessageBox::warning(this, "Ошибка",
-            QString::fromUtf8(e.what()));
+    catch (const std::exception& e){
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
@@ -676,11 +556,7 @@ void MainWindow::onDeleteNode(){
     int id = selectedId();
 
     if (id == 0){
-        QMessageBox::warning(
-            this,
-            "Ошибка",
-            "Выберите узел"
-        );
+        QMessageBox::warning(this, "Ошибка", "Выберите узел");
 
         return;
     }
@@ -705,41 +581,28 @@ void MainWindow::onDeleteNode(){
         QString::number(descendants + 1) +
         "\n\n";
 
-    message +=
-        "Это действие нельзя отменить.";
+    message += "Это действие нельзя отменить.";
 
-    auto answer = QMessageBox::question(
-        this,
-        "Подтверждение удаления",
-        message,
-        QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::No
-    );
+    auto answer = QMessageBox::question(this, "Подтверждение удаления", message, QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
     if (answer != QMessageBox::Yes)
         return;
 
-    try {
+    try{
         m_service.removeNode(id);
 
         loadTree();
 
-        statusBar()->showMessage(
-            "Узел удалён", 5000
-        );
+        statusBar()->showMessage("Узел удалён", 5000);
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
 void MainWindow::onMoveNode(){
     int id = selectedId();
-    if (id == 0) {
+    if (id == 0){
         QMessageBox::warning(this, "Ошибка", "Выберите узел");
         return;
     }
@@ -780,9 +643,7 @@ void MainWindow::onMoveNode(){
 
         loadTree();
 
-        statusBar()->showMessage(
-            "Узел перемещён", 5000
-        );
+        statusBar()->showMessage("Узел перемещён", 5000);
     }
     catch (const std::exception& e){
         QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
@@ -790,22 +651,18 @@ void MainWindow::onMoveNode(){
 }
 
 void MainWindow::onSearch(){
-    try {
+    try{
         QString text = m_search->text().trimmed();
 
         int filter = m_filter->currentIndex();
 
-        bool byContent =
-            m_searchMode->currentIndex() == 1;
+        bool byContent = m_searchMode->currentIndex() == 1;
 
-        int sortColumn =
-            m_sortField->currentIndex();
+        int sortColumn = m_sortField->currentIndex();
 
-        bool ascending =
-            m_sortOrder->currentIndex() == 0;
+        bool ascending = m_sortOrder->currentIndex() == 0;
 
-        bool filterByDate =
-            m_dateFilter->isChecked();
+        bool filterByDate = m_dateFilter->isChecked();
 
         QDate from = m_dateFrom->date();
         QDate to = m_dateTo->date();
@@ -826,34 +683,24 @@ void MainWindow::onSearch(){
         m_searchResults->setVisible(showResults);
 
         if (!text.isEmpty()){
-            QVector<int> found =
-                m_service.searchNodes(text, byContent);
+            QVector<int> found = m_service.searchNodes(text, byContent);
 
             for (int id : found)
                 matchedIds.insert(id);
         }
 
-        m_tree->sortItems(
-            sortColumn,
-            ascending
-                ? Qt::AscendingOrder
-                : Qt::DescendingOrder
-        );
+        m_tree->sortItems(sortColumn, ascending ? Qt::AscendingOrder : Qt::DescendingOrder);
 
         QTreeWidgetItemIterator it(m_tree);
 
         while (*it){
             QTreeWidgetItem* item = *it;
 
-            int id =
-                item->data(0, Qt::UserRole).toInt();
+            int id = item->data(0, Qt::UserRole).toInt();
 
-            int type =
-                item->data(1, Qt::UserRole).toInt();
+            int type = item->data(1, Qt::UserRole).toInt();
 
-            QDate updated = item->data(
-                3, Qt::UserRole
-            ).toDateTime().date();
+            QDate updated = item->data(3, Qt::UserRole).toDateTime().date();
 
             bool matchesSearch =
                 text.isEmpty() ||
@@ -865,27 +712,17 @@ void MainWindow::onSearch(){
 
             bool matchesDate =
                 !filterByDate ||
-                (updated.isValid() &&
-                 updated >= from &&
-                 updated <= to);
+                (updated.isValid() && updated >= from && updated <= to);
 
-            if (matchesSearch &&
-                matchesType &&
-                matchesDate)
-            {
+            if (matchesSearch && matchesType && matchesDate){
                 results.push_back(item);
 
                 visibleIds.insert(id);
 
-                QTreeWidgetItem* parent =
-                    item->parent();
+                QTreeWidgetItem* parent = item->parent();
 
                 while (parent){
-                    visibleIds.insert(
-                        parent->data(
-                            0, Qt::UserRole
-                        ).toInt()
-                    );
+                    visibleIds.insert(parent->data(0, Qt::UserRole).toInt());
 
                     parent = parent->parent();
                 }
@@ -899,12 +736,9 @@ void MainWindow::onSearch(){
         while (*current){
             QTreeWidgetItem* item = *current;
 
-            int id =
-                item->data(0, Qt::UserRole).toInt();
+            int id = item->data(0, Qt::UserRole).toInt();
 
-            item->setHidden(
-                !visibleIds.contains(id)
-            );
+            item->setHidden(!visibleIds.contains(id));
 
             ++current;
         }
@@ -912,54 +746,13 @@ void MainWindow::onSearch(){
         std::sort(
             results.begin(),
             results.end(),
-            [sortColumn, ascending](
-                QTreeWidgetItem* a,
-                QTreeWidgetItem* b
-            ){
-                int comparison = 0;
-
-                if (sortColumn == 0){
-                    comparison =
-                        QString::localeAwareCompare(
-                            a->text(0),
-                            b->text(0)
-                        );
-                }
-                else if (sortColumn == 1){
-                    int first = a->data(
-                        1, Qt::UserRole
-                    ).toInt();
-
-                    int second = b->data(
-                        1, Qt::UserRole
-                    ).toInt();
-
-                    comparison =
-                        (first > second) -
-                        (first < second);
-                }
-                else {
-                    QDateTime first = a->data(
-                        sortColumn, Qt::UserRole
-                    ).toDateTime();
-
-                    QDateTime second = b->data(
-                        sortColumn, Qt::UserRole
-                    ).toDateTime();
-
-                    comparison =
-                        (first > second) -
-                        (first < second);
-                }
+            [sortColumn, ascending](QTreeWidgetItem* a, QTreeWidgetItem* b){
+                int comparison = compareItems(*a, *b, sortColumn);
 
                 if (comparison == 0){
-                    int firstId = a->data(
-                        0, Qt::UserRole
-                    ).toInt();
+                    int firstId = a->data(0, Qt::UserRole).toInt();
 
-                    int secondId = b->data(
-                        0, Qt::UserRole
-                    ).toInt();
+                    int secondId = b->data(0, Qt::UserRole).toInt();
 
                     comparison =
                         (firstId > secondId) -
@@ -976,29 +769,20 @@ void MainWindow::onSearch(){
             for (QTreeWidgetItem* item : results){
                 QString label = nodePath(item);
 
-                if (sortColumn == 2 ||
-                    sortColumn == 3)
-                {
+                if (sortColumn == 2 || sortColumn == 3){
                     label += " | " +
                         item->text(sortColumn);
                 }
 
-                auto* result =
-                    new QListWidgetItem(label);
+                auto* result = new QListWidgetItem(label);
 
-                result->setData(
-                    Qt::UserRole,
-                    item->data(0, Qt::UserRole)
-                );
+                result->setData(Qt::UserRole, item->data(0, Qt::UserRole));
 
                 m_searchResults->addItem(result);
             }
 
             if (results.isEmpty()){
-                auto* emptyItem =
-                    new QListWidgetItem(
-                        "Совпадений нет"
-                    );
+                auto* emptyItem = new QListWidgetItem("Совпадений нет");
 
                 emptyItem->setFlags(Qt::NoItemFlags);
 
@@ -1011,32 +795,19 @@ void MainWindow::onSearch(){
         m_tree->expandAll();
 
         if (m_tree->topLevelItemCount() == 0){
-            m_view->setPlainText(
-                "В базе знаний нет материалов"
-            );
+            m_view->setPlainText("В базе знаний нет материалов");
 
-            statusBar()->showMessage(
-                "В базе знаний нет материалов"
-            );
+            statusBar()->showMessage("В базе знаний нет материалов");
         }
         else if (results.isEmpty()){
-            statusBar()->showMessage(
-                "Совпадений нет"
-            );
+            statusBar()->showMessage("Совпадений нет");
         }
-        else {
-            statusBar()->showMessage(
-                "Найдено узлов: " +
-                QString::number(results.size())
-            );
+        else{
+            statusBar()->showMessage("Найдено узлов: " + QString::number(results.size()));
         }
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
@@ -1046,75 +817,38 @@ void MainWindow::onChangePassword(){
 
     bool ok;
 
-    QString oldPassword = QInputDialog::getText(
-        this,
-        "Смена пароля",
-        "Текущий пароль:",
-        QLineEdit::Password,
-        QString(),
-        &ok
-    );
+    QString oldPassword = QInputDialog::getText(this, "Смена пароля", "Текущий пароль:", QLineEdit::Password, QString(), &ok);
 
     if (!ok)
         return;
 
-    QString newPassword = QInputDialog::getText(
-        this,
-        "Смена пароля",
-        "Новый пароль:",
-        QLineEdit::Password,
-        QString(),
-        &ok
-    );
+    QString newPassword = QInputDialog::getText(this, "Смена пароля", "Новый пароль:", QLineEdit::Password, QString(), &ok);
 
     if (!ok)
         return;
 
-    QString confirmation = QInputDialog::getText(
-        this,
-        "Смена пароля",
-        "Повторите новый пароль:",
-        QLineEdit::Password,
-        QString(),
-        &ok
-    );
+    QString confirmation = QInputDialog::getText(this, "Смена пароля", "Повторите новый пароль:", QLineEdit::Password, QString(), &ok);
 
     if (!ok)
         return;
 
-    try {
-        m_auth.changePassword(
-            m_login,
-            oldPassword,
-            newPassword,
-            confirmation
-        );
+    try{
+        m_auth.changePassword(m_login, oldPassword, newPassword, confirmation);
 
-        QMessageBox::information(
-            this,
-            "Смена пароля",
-            "Пароль успешно изменён"
-        );
+        QMessageBox::information(this, "Смена пароля", "Пароль успешно изменён");
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
 void MainWindow::onSummary(){
-    try {
-        KnowledgeSummary summary =
-            m_service.getSummary();
+    try{
+        KnowledgeSummary summary = m_service.getSummary();
 
         QDialog dialog(this);
 
-        dialog.setWindowTitle(
-            "Сводка по базе знаний"
-        );
+        dialog.setWindowTitle("Сводка по базе знаний");
 
         dialog.resize(800, 400);
 
@@ -1124,91 +858,49 @@ void MainWindow::onSummary(){
 
         table->setColumnCount(5);
 
-        table->setHorizontalHeaderLabels({
-            "Раздел",
-            "Подразделы",
-            "Статьи",
-            "Символы",
-            "Глубина"
-        });
+        table->setHorizontalHeaderLabels({"Раздел", "Подразделы", "Статьи", "Символы", "Глубина"});
 
-        table->setRowCount(
-            summary.sections.size()
-        );
+        table->setRowCount(summary.sections.size());
 
-        for (int i = 0;
-             i < summary.sections.size();
-             ++i)
-        {
-            const SectionSummary& s =
-                summary.sections[i];
+        for (int i = 0; i < summary.sections.size(); ++i){
+            const SectionSummary& s = summary.sections[i];
 
-            table->setItem(i, 0,
-                new QTableWidgetItem(s.title));
+            table->setItem(i, 0, new QTableWidgetItem(s.title));
 
-            table->setItem(i, 1,
-                new QTableWidgetItem(
-                    QString::number(s.subsectionCount)));
+            table->setItem(i, 1, new QTableWidgetItem(QString::number(s.subsectionCount)));
 
-            table->setItem(i, 2,
-                new QTableWidgetItem(
-                    QString::number(s.articleCount)));
+            table->setItem(i, 2, new QTableWidgetItem(QString::number(s.articleCount)));
 
-            table->setItem(i, 3,
-                new QTableWidgetItem(
-                    QString::number(s.textLength)));
+            table->setItem(i, 3, new QTableWidgetItem(QString::number(s.textLength)));
 
-            table->setItem(i, 4,
-                new QTableWidgetItem(
-                    QString::number(s.maxDepth)));
+            table->setItem(i, 4, new QTableWidgetItem(QString::number(s.maxDepth)));
         }
 
-        table->setEditTriggers(
-            QAbstractItemView::NoEditTriggers
-        );
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
         table->horizontalHeader()
             ->setSectionResizeMode(QHeaderView::Stretch);
 
         layout->addWidget(table);
 
-        auto* totalLabel = new QLabel(
-            "Всего узлов: " +
-            QString::number(summary.totalNodes) +
-            "\nМаксимальная глубина: " +
-            QString::number(summary.maxDepth),
-            &dialog
-        );
+        auto* totalLabel = new QLabel("Всего узлов: " + QString::number(summary.totalNodes) + "\nМаксимальная глубина: " + QString::number(summary.maxDepth), &dialog);
 
         layout->addWidget(totalLabel);
 
-        auto* closeButton =
-            new QPushButton("Закрыть", &dialog);
+        auto* closeButton = new QPushButton("Закрыть", &dialog);
 
         layout->addWidget(closeButton);
 
-        connect(
-            closeButton,
-            &QPushButton::clicked,
-            &dialog,
-            &QDialog::accept
-        );
+        connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
 
         dialog.exec();
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 
-bool MainWindow::inputArticleContent(
-    Node& node,
-    QString& content)
-{
+bool MainWindow::inputArticleContent(Node& node, QString& content){
     bool ok;
 
     QStringList methods = {
@@ -1216,27 +908,13 @@ bool MainWindow::inputArticleContent(
         "Загрузить из TXT-файла"
     };
 
-    QString method = QInputDialog::getItem(
-        this,
-        "Содержимое статьи",
-        "Способ заполнения:",
-        methods,
-        0,
-        false,
-        &ok
-    );
+    QString method = QInputDialog::getItem(this, "Содержимое статьи", "Способ заполнения:", methods, 0, false, &ok);
 
     if (!ok)
         return false;
 
     if (method == methods[0]){
-        QString text = QInputDialog::getMultiLineText(
-            this,
-            "Текст статьи",
-            "Введите текст:",
-            content,
-            &ok
-        );
+        QString text = QInputDialog::getMultiLineText(this, "Текст статьи", "Введите текст:", content, &ok);
 
         if (!ok)
             return false;
@@ -1246,17 +924,12 @@ bool MainWindow::inputArticleContent(
         return true;
     }
 
-    QString path = QFileDialog::getOpenFileName(
-        this,
-        "Выберите текстовый файл",
-        QString(),
-        "Текстовые файлы (*.txt *.TXT)"
-    );
+    QString path = QFileDialog::getOpenFileName(this, "Выберите текстовый файл", QString(), "Текстовые файлы (*.txt *.TXT)");
 
     if (path.isEmpty())
         return false;
 
-    try {
+    try{
         TextFile file = loadTextFile(path);
 
         content = file.content;
@@ -1265,11 +938,7 @@ bool MainWindow::inputArticleContent(
         return true;
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка загрузки файла",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка загрузки файла", QString::fromUtf8(e.what()));
 
         return false;
     }
@@ -1279,100 +948,60 @@ void MainWindow::onExportSection(){
     int id = selectedId();
 
     if (id <= 0){
-        QMessageBox::warning(
-            this,
-            "Экспорт",
-            "Выберите раздел для экспорта"
-        );
+        QMessageBox::warning(this, "Экспорт", "Выберите раздел для экспорта");
 
         return;
     }
 
     auto* item = m_tree->currentItem();
 
-    NodeType type = static_cast<NodeType>(
-        item->data(1, Qt::UserRole).toInt()
-    );
+    NodeType type = static_cast<NodeType>(item->data(1, Qt::UserRole).toInt());
 
     if (type != NodeType::Section){
-        QMessageBox::warning(
-            this,
-            "Экспорт",
-            "Для экспорта необходимо выбрать раздел"
-        );
+        QMessageBox::warning(this, "Экспорт", "Для экспорта необходимо выбрать раздел");
 
         return;
     }
 
-    QString path = QFileDialog::getSaveFileName(
-        this,
-        "Экспорт раздела",
-        item->text(0) + ".sectree",
-        "Файлы SecTree (*.sectree)"
-    );
+    QString path = QFileDialog::getSaveFileName(this, "Экспорт раздела", item->text(0) + ".sectree", "Файлы SecTree (*.sectree)");
 
     if (path.isEmpty())
         return;
 
-    if (!path.endsWith(
-            ".sectree", Qt::CaseInsensitive))
-    {
+    if (!path.endsWith(".sectree", Qt::CaseInsensitive)){
         path += ".sectree";
     }
 
-    try {
+    try{
         int count = m_export.exportSection(id, path);
 
-        QMessageBox::information(
-            this,
-            "Экспорт",
-            "Раздел успешно экспортирован.\n\n"
-            "Экспортировано узлов: " +
-                QString::number(count)
-        );
+        QMessageBox::information(this, "Экспорт", "Раздел успешно экспортирован.\n\n" "Экспортировано узлов: " + QString::number(count));
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка экспорта",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка экспорта", QString::fromUtf8(e.what()));
     }
 }
 
 void MainWindow::onOpenExport(){
-    QString path = QFileDialog::getOpenFileName(
-        this,
-        "Открытие файла SecTree",
-        QString(),
-        "Файлы SecTree (*.sectree)"
-    );
+    QString path = QFileDialog::getOpenFileName(this, "Открытие файла SecTree", QString(), "Файлы SecTree (*.sectree)");
 
     if (path.isEmpty())
         return;
 
-    try {
-        QJsonObject data =
-            m_export.openExport(path);
+    try{
+        QJsonObject data = m_export.openExport(path);
 
-        QJsonArray nodes =
-            data["nodes"].toArray();
+        QJsonArray nodes = data["nodes"].toArray();
 
         QDialog dialog(this);
 
-        dialog.setWindowTitle(
-            "SecTree — просмотр экспортированного раздела"
-        );
+        dialog.setWindowTitle("SecTree — просмотр экспортированного раздела");
 
         dialog.resize(900, 550);
 
         auto* layout = new QVBoxLayout(&dialog);
 
-        auto* label = new QLabel(
-            "Контрольная сумма совпадает. "
-            "Режим просмотра.",
-            &dialog
-        );
+        auto* label = new QLabel("Контрольная сумма совпадает. " "Режим просмотра.", &dialog);
 
         layout->addWidget(label);
 
@@ -1381,16 +1010,11 @@ void MainWindow::onOpenExport(){
         auto* tree = new QTreeWidget(splitter);
         auto* view = new QTextBrowser(splitter);
 
-        tree->setHeaderLabels({
-            "Название",
-            "Тип"
-        });
+        tree->setHeaderLabels({"Название", "Тип"});
 
         tree->setColumnWidth(0, 240);
 
-        view->setPlaceholderText(
-            "Выберите статью"
-        );
+        view->setPlaceholderText("Выберите статью");
 
         splitter->addWidget(tree);
         splitter->addWidget(view);
@@ -1408,37 +1032,17 @@ void MainWindow::onOpenExport(){
 
             auto* item = new QTreeWidgetItem();
 
-            item->setText(
-                0,
-                node["title"].toString()
-            );
+            item->setText(0, node["title"].toString());
 
-            NodeType type = nodeTypeFromDb(
-                node["type"].toString()
-            );
+            NodeType type = nodeTypeFromDb(node["type"].toString());
 
-            item->setText(
-                1,
-                nodeTypeRussian(type)
-            );
+            item->setText(1, nodeTypeRussian(type));
 
-            item->setData(
-                0,
-                Qt::UserRole,
-                node["content"].toString()
-            );
+            item->setData(0, Qt::UserRole, node["content"].toString());
 
-            item->setData(
-                1,
-                Qt::UserRole,
-                static_cast<int>(type)
-            );
+            item->setData(1, Qt::UserRole, static_cast<int>(type));
 
-            item->setData(
-                0,
-                Qt::UserRole + 1,
-                node["source_filename"].toString()
-            );
+            item->setData(0, Qt::UserRole + 1, node["source_filename"].toString());
 
             items.insert(id, item);
         }
@@ -1448,20 +1052,18 @@ void MainWindow::onOpenExport(){
 
             int id = node["id"].toInt();
 
-            QTreeWidgetItem* item =
-                items.value(id);
+            QTreeWidgetItem* item = items.value(id);
 
             if (node["parent_id"].isNull()){
                 tree->addTopLevelItem(item);
             }
-            else {
-                int parentId =
-                    node["parent_id"].toInt();
+            else{
+                int parentId = node["parent_id"].toInt();
 
                 if (items.contains(parentId)){
                     items[parentId]->addChild(item);
                 }
-                else {
+                else{
                     tree->addTopLevelItem(item);
                 }
             }
@@ -1479,34 +1081,23 @@ void MainWindow::onOpenExport(){
                     return;
                 }
 
-                NodeType type =
-                    static_cast<NodeType>(
-                        item->data(
-                            1, Qt::UserRole
-                        ).toInt()
-                    );
+                NodeType type = static_cast<NodeType>(item->data(1, Qt::UserRole).toInt());
 
                 if (type != NodeType::Article){
                     view->clear();
                     return;
                 }
 
-                QString text =
-                    item->text(0) + "\n\n";
+                QString text = item->text(0) + "\n\n";
 
-                QString filename =
-                    item->data(
-                        0, Qt::UserRole + 1
-                    ).toString();
+                QString filename = item->data(0, Qt::UserRole + 1).toString();
 
                 if (!filename.isEmpty()){
                     text += "Исходный файл: " +
                             filename + "\n\n";
                 }
 
-                text += item->data(
-                    0, Qt::UserRole
-                ).toString();
+                text += item->data(0, Qt::UserRole).toString();
 
                 view->setPlainText(text);
             }
@@ -1514,46 +1105,30 @@ void MainWindow::onOpenExport(){
 
         tree->expandAll();
 
-        auto* closeButton =
-            new QPushButton("Закрыть", &dialog);
+        auto* closeButton = new QPushButton("Закрыть", &dialog);
 
         layout->addWidget(closeButton);
 
-        connect(
-            closeButton,
-            &QPushButton::clicked,
-            &dialog,
-            &QDialog::accept
-        );
+        connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
 
         dialog.exec();
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка открытия файла",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка открытия файла", QString::fromUtf8(e.what()));
     }
 }
 
 void MainWindow::onCheckIntegrity(){
-    try {
-        IntegrityResult nodes =
-            m_service.checkIntegrity();
+    try{
+        IntegrityResult nodes = m_service.checkIntegrity();
 
-        QVector<qint64> damagedEntries =
-            m_audit.checkIntegrity(m_role);
+        QVector<qint64> damagedEntries = m_audit.checkIntegrity(m_role);
 
         bool valid =
             nodes.isValid() &&
             damagedEntries.isEmpty();
 
-        m_audit.log(
-            m_login,
-            "INTEGRITY_CHECK",
-            valid ? "SUCCESS" : "DAMAGED"
-        );
+        m_audit.log(m_login, "INTEGRITY_CHECK", valid ? "SUCCESS" : "DAMAGED");
 
         QString message =
             "Проверено узлов: " +
@@ -1569,18 +1144,12 @@ void MainWindow::onCheckIntegrity(){
                 "Целостность базы знаний подтверждена.\n"
                 "Цепочка хешей журнала не нарушена.";
 
-            QMessageBox::information(
-                this,
-                "Проверка целостности",
-                message
-            );
+            QMessageBox::information(this, "Проверка целостности", message);
 
             return;
         }
 
-        for (const DamagedNode& node :
-             nodes.damagedNodes)
-        {
+        for (const DamagedNode& node : nodes.damagedNodes){
             message +=
                 "ID узла: " +
                 QString::number(node.id) +
@@ -1609,18 +1178,13 @@ void MainWindow::onCheckIntegrity(){
         box.exec();
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка проверки",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка проверки", QString::fromUtf8(e.what()));
     }
 }
 
 void MainWindow::onShowAudit(){
-    try {
-        QVector<AuditEntry> entries =
-            m_audit.loadAll(m_role);
+    try{
+        QVector<AuditEntry> entries = m_audit.loadAll(m_role);
 
         QDialog dialog(this);
 
@@ -1629,11 +1193,7 @@ void MainWindow::onShowAudit(){
 
         auto* layout = new QVBoxLayout(&dialog);
 
-        auto* label = new QLabel(
-            "Всего записей: " +
-            QString::number(entries.size()),
-            &dialog
-        );
+        auto* label = new QLabel("Всего записей: " + QString::number(entries.size()), &dialog);
 
         layout->addWidget(label);
 
@@ -1642,22 +1202,11 @@ void MainWindow::onShowAudit(){
         table->setColumnCount(6);
         table->setRowCount(entries.size());
 
-        table->setHorizontalHeaderLabels({
-            "ID",
-            "Дата и время",
-            "Пользователь",
-            "Действие",
-            "ID узла",
-            "Результат"
-        });
+        table->setHorizontalHeaderLabels({"ID", "Дата и время", "Пользователь", "Действие", "ID узла", "Результат"});
 
-        table->setEditTriggers(
-            QAbstractItemView::NoEditTriggers
-        );
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
-        table->setSelectionBehavior(
-            QAbstractItemView::SelectRows
-        );
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
 
         table->setAlternatingRowColors(true);
         table->verticalHeader()->setVisible(false);
@@ -1665,68 +1214,39 @@ void MainWindow::onShowAudit(){
         for (int i = 0; i < entries.size(); ++i){
             const AuditEntry& entry = entries[i];
 
-            table->setItem(i, 0,
-                new QTableWidgetItem(
-                    QString::number(entry.id)
-                ));
+            table->setItem(i, 0, new QTableWidgetItem(QString::number(entry.id)));
 
-            table->setItem(i, 1,
-                new QTableWidgetItem(
-                    entry.eventTime.toLocalTime().toString(
-                        "dd.MM.yyyy HH:mm:ss"
-                    )
-                ));
+            table->setItem(i, 1, new QTableWidgetItem(entry.eventTime.toLocalTime().toString("dd.MM.yyyy HH:mm:ss")));
 
-            table->setItem(i, 2,
-                new QTableWidgetItem(entry.actor));
+            table->setItem(i, 2, new QTableWidgetItem(entry.actor));
 
-            table->setItem(i, 3,
-                new QTableWidgetItem(entry.action));
+            table->setItem(i, 3, new QTableWidgetItem(entry.action));
 
-            table->setItem(i, 4,
-                new QTableWidgetItem(
-                    entry.nodeId.has_value()
-                        ? QString::number(entry.nodeId.value())
-                        : "—"
-                ));
+            table->setItem(i, 4, new QTableWidgetItem(entry.nodeId.has_value() ? QString::number(entry.nodeId.value()) : "—"));
 
-            table->setItem(i, 5,
-                new QTableWidgetItem(entry.result));
+            table->setItem(i, 5, new QTableWidgetItem(entry.result));
         }
 
-        table->horizontalHeader()->setSectionResizeMode(
-            QHeaderView::ResizeToContents
-        );
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 
         table->horizontalHeader()->setStretchLastSection(true);
 
         layout->addWidget(table);
 
-        auto* closeButton =
-            new QPushButton("Закрыть", &dialog);
+        auto* closeButton = new QPushButton("Закрыть", &dialog);
 
         layout->addWidget(closeButton);
 
-        connect(
-            closeButton,
-            &QPushButton::clicked,
-            &dialog,
-            &QDialog::accept
-        );
+        connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
 
         dialog.exec();
     }
     catch (const std::exception& e){
-        QMessageBox::warning(
-            this,
-            "Ошибка журнала аудита",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::warning(this, "Ошибка журнала аудита", QString::fromUtf8(e.what()));
     }
 }
 
-QString MainWindow::nodePath(QTreeWidgetItem* item) const
-{
+QString MainWindow::nodePath(QTreeWidgetItem* item) const{
     QStringList parts;
 
     while (item){
@@ -1738,17 +1258,13 @@ QString MainWindow::nodePath(QTreeWidgetItem* item) const
     return parts.join(" / ");
 }
 
-int MainWindow::countDescendants(
-    QTreeWidgetItem* item) const
-{
+int MainWindow::countDescendants(QTreeWidgetItem* item) const{
     int count = 0;
 
     for (int i = 0; i < item->childCount(); ++i){
         ++count;
 
-        count += countDescendants(
-            item->child(i)
-        );
+        count += countDescendants(item->child(i));
     }
 
     return count;

@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include "data/transaction.h"
 
-NodeService::NodeService(UserRole role, const QString& login) : m_role(role), m_login(login) {}
+NodeService::NodeService(UserRole role, const QString& login) : m_role(role), m_login(login){}
 
 void NodeService::requireAuthor() const{
     if (m_role != UserRole::Author){
@@ -13,15 +13,15 @@ void NodeService::requireAuthor() const{
     }
 }
 
-QVector<Node> NodeService::loadAll() const {
+QVector<Node> NodeService::loadAll() const{
     return repository.loadAll();
 }
 
-QString NodeService::articleText(int nodeId) const {
+QString NodeService::articleText(int nodeId) const{
     return repository.articleText(nodeId);
 }
 
-void NodeService::validateNode(const Node& node, const QString& content) const {
+void NodeService::validateNode(const Node& node, const QString& content, const QVector<Node>& nodes) const{
     if (node.title.trimmed().isEmpty()){
         throw std::runtime_error("Название не может быть пустым");
     }
@@ -33,20 +33,13 @@ void NodeService::validateNode(const Node& node, const QString& content) const {
     }
 
     if (node.sourceFilename.toUcs4().size() > 255){
-        throw std::runtime_error(
-            "Слишком длинное имя исходного файла"
-        );
+        throw std::runtime_error("Слишком длинное имя исходного файла");
     }
 
-    if (node.type != NodeType::Article &&
-        !node.sourceFilename.isEmpty())
-    {
-        throw std::runtime_error(
-            "Файл можно прикрепить только к статье"
-        );
+    if (node.type != NodeType::Article && !node.sourceFilename.isEmpty()){
+        throw std::runtime_error("Файл можно прикрепить только к статье");
     }
 
-    QVector<Node> nodes = repository.loadAll();
     QHash<int, Node> byId;
 
     for (const Node& n : nodes){
@@ -84,10 +77,7 @@ void NodeService::validateNode(const Node& node, const QString& content) const {
     }
 }
 
-int NodeService::addNode(
-    Node node,
-    const QString& content)
-{
+int NodeService::addNode(Node node, const QString& content){
     requireAuthor();
 
     Transaction transaction;
@@ -95,26 +85,18 @@ int NodeService::addNode(
     node.id = 0;
     node.title = node.title.trimmed();
 
-    validateNode(node, content);
+    validateNode(node, content, repository.loadAll());
 
     int id = repository.insertNode(node, content);
 
-    audit.logInTransaction(
-        m_login,
-        "ADD",
-        "SUCCESS",
-        id
-    );
+    audit.logInTransaction(m_login, "ADD", "SUCCESS", id);
 
     transaction.commit();
 
     return id;
 }
 
-void NodeService::editNode(
-    Node node,
-    const QString& content)
-{
+void NodeService::editNode(Node node, const QString& content){
     requireAuthor();
 
     Transaction transaction;
@@ -126,9 +108,7 @@ void NodeService::editNode(
     for (const Node& n : nodes){
         if (n.id == node.id){
             if (n.type != node.type){
-                throw std::runtime_error(
-                    "Изменение типа узла запрещено"
-                );
+                throw std::runtime_error("Изменение типа узла запрещено");
             }
 
             found = true;
@@ -142,16 +122,11 @@ void NodeService::editNode(
 
     node.title = node.title.trimmed();
 
-    validateNode(node, content);
+    validateNode(node, content, nodes);
 
     repository.updateNode(node, content);
 
-    audit.logInTransaction(
-        m_login,
-        "EDIT",
-        "SUCCESS",
-        node.id
-    );
+    audit.logInTransaction(m_login, "EDIT", "SUCCESS", node.id);
 
     transaction.commit();
 }
@@ -163,20 +138,12 @@ void NodeService::removeNode(int nodeId){
 
     repository.deleteNode(nodeId);
 
-    audit.logInTransaction(
-        m_login,
-        "DELETE",
-        "SUCCESS",
-        nodeId
-    );
+    audit.logInTransaction(m_login, "DELETE", "SUCCESS", nodeId);
 
     transaction.commit();
 }
 
-void NodeService::moveNode(
-    int nodeId,
-    std::optional<int> parentId)
-{
+void NodeService::moveNode(int nodeId, std::optional<int> parentId){
     requireAuthor();
 
     Transaction transaction;
@@ -197,16 +164,11 @@ void NodeService::moveNode(
                 content = repository.articleText(nodeId);
             }
 
-            validateNode(node, content);
+            validateNode(node, content, nodes);
 
             repository.updateNode(node, content);
 
-            audit.logInTransaction(
-                m_login,
-                "MOVE",
-                "SUCCESS",
-                nodeId
-            );
+            audit.logInTransaction(m_login, "MOVE", "SUCCESS", nodeId);
 
             transaction.commit();
 
@@ -217,23 +179,14 @@ void NodeService::moveNode(
     throw std::runtime_error("Узел не найден");
 }
 
-QVector<int> NodeService::searchNodes(const QString& text, bool byContent) const
-{
+QVector<int> NodeService::searchNodes(const QString& text, bool byContent) const{
     if (text.trimmed().isEmpty())
         return {};
 
-    return repository.searchNodes(
-        text.trimmed(),
-        byContent
-    );
+    return repository.searchNodes(text.trimmed(), byContent);
 }
 
-void NodeService::collectSummary(
-    int nodeId,
-    int depth,
-    const QVector<Node>& nodes,
-    SectionSummary& summary) const
-{
+void NodeService::collectSummary(int nodeId, int depth, const QVector<Node>& nodes, SectionSummary& summary) const{
     if (depth > summary.maxDepth)
         summary.maxDepth = depth;
 
@@ -247,8 +200,7 @@ void NodeService::collectSummary(
                 ++summary.articleCount;
 
                 summary.textLength +=
-                    repository.articleText(node.id)
-                        .toUcs4().size();
+                    repository.articleText(node.id).toUcs4().size();
             }
 
             break;
@@ -256,15 +208,8 @@ void NodeService::collectSummary(
     }
 
     for (const Node& node : nodes){
-        if (node.parentId.has_value() &&
-            node.parentId.value() == nodeId)
-        {
-            collectSummary(
-                node.id,
-                depth + 1,
-                nodes,
-                summary
-            );
+        if (node.parentId.has_value() && node.parentId.value() == nodeId){
+            collectSummary(node.id, depth + 1, nodes, summary);
         }
     }
 }
@@ -277,9 +222,7 @@ KnowledgeSummary NodeService::getSummary() const{
     result.totalNodes = nodes.size();
 
     for (const Node& node : nodes){
-        if (node.type != NodeType::Section ||
-            node.parentId.has_value())
-        {
+        if (node.type != NodeType::Section || node.parentId.has_value()){
             continue;
         }
 
@@ -287,12 +230,7 @@ KnowledgeSummary NodeService::getSummary() const{
 
         section.title = node.title;
 
-        collectSummary(
-            node.id,
-            1,
-            nodes,
-            section
-        );
+        collectSummary(node.id, 1, nodes, section);
 
         if (section.maxDepth > result.maxDepth)
             result.maxDepth = section.maxDepth;
@@ -319,11 +257,7 @@ IntegrityResult NodeService::checkIntegrity() const{
             content = repository.articleText(node.id);
         }
 
-        QString actualHash =
-            Integrity::calculateNodeHash(
-                node,
-                content
-            );
+        QString actualHash = Integrity::calculateNodeHash(node, content);
 
         if (node.nodeHash.isEmpty()){
             result.damagedNodes.push_back({

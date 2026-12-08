@@ -3,10 +3,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 
-static QString env(
-    const char* name,
-    const QString& def = QString())
-{
+static QString env(const char* name, const QString& def = QString()){
     return qEnvironmentVariableIsSet(name)
         ? qEnvironmentVariable(name)
         : def;
@@ -19,17 +16,11 @@ void Database::disconnect(){
             db.close();
         }
 
-        QSqlDatabase::removeDatabase(
-            QSqlDatabase::defaultConnection
-        );
+        QSqlDatabase::removeDatabase(QSqlDatabase::defaultConnection);
     }
 }
 
-static bool openConnection(
-    const QString& username,
-    const QString& password,
-    QString& errorText)
-{
+static bool openConnection(const QString& username, const QString& password, QString& errorText){
     Database::disconnect();
 
     QSqlDatabase db = QSqlDatabase::addDatabase("QPSQL");
@@ -50,17 +41,9 @@ static bool openConnection(
 }
 
 bool Database::connect(QString& errorText){
-    return openConnection(
-        env("DB_AUTHOR_USER"),
-        env("DB_AUTHOR_PASSWORD"),
-        errorText
-    );
+    return openConnection(env("DB_AUTHOR_USER"), env("DB_AUTHOR_PASSWORD"), errorText);
 }
 
 bool Database::connectReader(QString& errorText){
-    return openConnection(
-        env("DB_READER_USER"),
-        env("DB_READER_PASSWORD"),
-        errorText
-    );
+    return openConnection(env("DB_READER_USER"), env("DB_READER_PASSWORD"), errorText);
 }

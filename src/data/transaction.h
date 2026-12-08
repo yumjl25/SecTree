@@ -4,15 +4,11 @@
 #include <QSqlError>
 #include <stdexcept>
 
-class Transaction {
+class Transaction{
 public:
-    Transaction()
-        : db(QSqlDatabase::database())
-    {
+    Transaction() : db(QSqlDatabase::database()){
         if (!db.transaction()){
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
+            throw std::runtime_error(db.lastError().text().toStdString());
         }
     }
 
@@ -24,9 +20,7 @@ public:
 
     void commit(){
         if (!db.commit()){
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
+            throw std::runtime_error(db.lastError().text().toStdString());
         }
 
         committed = true;

@@ -8,28 +8,22 @@
 #include <QMessageBox>
 #include <exception>
 
-LoginDialog::LoginDialog(
-    bool registrationMode,
-    QWidget* parent
-)
+LoginDialog::LoginDialog(bool registrationMode, QWidget* parent)
     : QDialog(parent),
-      m_registrationMode(registrationMode)
-{
-    setWindowTitle(
-        registrationMode
-            ? "SecTree — создание автора"
-            : "SecTree — вход"
-    );
+      m_registrationMode(registrationMode){
+    setWindowTitle(registrationMode ? "SecTree — создание автора" : "SecTree — вход");
 
-    setMinimumWidth(380);
+    setMinimumWidth(420);
 
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(26, 26, 26, 26);
+    layout->setSpacing(12);
+    auto* brand = new QLabel("SecTree");
+    brand->setObjectName("loginBrand");
+    brand->setAlignment(Qt::AlignCenter);
+    layout->addWidget(brand);
 
-    auto* heading = new QLabel(
-        registrationMode
-            ? "Создание учётной записи автора"
-            : "Вход в базу знаний"
-    );
+    auto* heading = new QLabel(registrationMode ? "Создание учётной записи автора" : "Вход в базу знаний");
 
     heading->setAlignment(Qt::AlignCenter);
 
@@ -49,65 +43,35 @@ LoginDialog::LoginDialog(
     if (registrationMode){
         m_confirmationEdit = new QLineEdit(this);
 
-        m_confirmationEdit->setEchoMode(
-            QLineEdit::Password
-        );
+        m_confirmationEdit->setEchoMode(QLineEdit::Password);
 
-        form->addRow(
-            "Повторите пароль:",
-            m_confirmationEdit
-        );
+        form->addRow("Повторите пароль:", m_confirmationEdit);
     }
 
     layout->addLayout(form);
 
-    auto* submitButton = new QPushButton(
-        registrationMode
-            ? "Создать учётную запись"
-            : "Войти",
-        this
-    );
+    auto* submitButton = new QPushButton(registrationMode ? "Создать учётную запись" : "Войти", this);
 
     submitButton->setDefault(true);
+    submitButton->setObjectName("primaryButton");
 
     layout->addWidget(submitButton);
 
-    connect(
-        submitButton,
-        &QPushButton::clicked,
-        this,
-        &LoginDialog::onSubmit
-    );
+    connect(submitButton, &QPushButton::clicked, this, &LoginDialog::onSubmit);
 
     if (!registrationMode){
-        auto* guestButton = new QPushButton(
-            "Войти как читатель",
-            this
-        );
+        auto* guestButton = new QPushButton("Войти как читатель", this);
 
         layout->addWidget(guestButton);
 
-        connect(
-            guestButton,
-            &QPushButton::clicked,
-            this,
-            &LoginDialog::onGuest
-        );
+        connect(guestButton, &QPushButton::clicked, this, &LoginDialog::onGuest);
     }
 
-    auto* cancelButton = new QPushButton(
-        "Выход",
-        this
-    );
+    auto* cancelButton = new QPushButton("Выход", this);
 
     layout->addWidget(cancelButton);
 
-    connect(
-        cancelButton,
-        &QPushButton::clicked,
-        this,
-        &QDialog::reject
-    );
+    connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
 
     m_loginEdit->setFocus();
 }
@@ -124,46 +88,27 @@ void LoginDialog::onSubmit(){
     QString login = m_loginEdit->text().trimmed();
     QString password = m_passwordEdit->text();
 
-    try {
+    try{
         if (m_registrationMode){
-            m_auth.registerAuthor(
-                login,
-                password,
-                m_confirmationEdit->text()
-            );
+            m_auth.registerAuthor(login, password, m_confirmationEdit->text());
 
-            QMessageBox::information(
-                this,
-                "Регистрация",
-                "Учётная запись автора создана"
-            );
+            QMessageBox::information(this, "Регистрация", "Учётная запись автора создана");
 
             accept();
             return;
         }
 
-        LoginResult result = m_auth.login(
-            login,
-            password
-        );
+        LoginResult result = m_auth.login(login, password);
 
         if (result == LoginResult::Locked){
-            QMessageBox::warning(
-                this,
-                "Ошибка входа",
-                "Вход временно заблокирован"
-            );
+            QMessageBox::warning(this, "Ошибка входа", "Вход временно заблокирован");
 
             m_passwordEdit->clear();
             return;
         }
 
         if (result == LoginResult::InvalidCredentials){
-            QMessageBox::warning(
-                this,
-                "Ошибка входа",
-                "Неверный логин или пароль"
-            );
+            QMessageBox::warning(this, "Ошибка входа", "Неверный логин или пароль");
 
             m_passwordEdit->clear();
             m_passwordEdit->setFocus();
@@ -176,11 +121,7 @@ void LoginDialog::onSubmit(){
         accept();
     }
     catch (const std::exception& e){
-        QMessageBox::critical(
-            this,
-            "Ошибка",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::critical(this, "Ошибка", QString::fromUtf8(e.what()));
     }
 }
 

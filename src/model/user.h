@@ -4,7 +4,7 @@
 #include <QByteArray>
 #include <QDateTime>
 
-struct User {
+struct User{
     int id = 0;
     QString login;
     QByteArray salt;

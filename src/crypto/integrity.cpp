@@ -1,10 +1,11 @@
 #include "integrity.h"
 #include <QCryptographicHash>
 
-QString Integrity::calculateNodeHash(
-    const Node& node,
-    const QString& content)
-{
+static QString sha256(const QString& data){
+    return QString::fromLatin1(QCryptographicHash::hash(data.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+QString Integrity::calculateNodeHash(const Node& node, const QString& content){
     QString parent = node.parentId.has_value()
         ? QString::number(node.parentId.value())
         : QString();
@@ -16,12 +17,7 @@ QString Integrity::calculateNodeHash(
         node.title + "|" +
         content;
 
-    QByteArray hash = QCryptographicHash::hash(
-        data.toUtf8(),
-        QCryptographicHash::Sha256
-    );
-
-    return QString::fromLatin1(hash.toHex());
+    return sha256(data);
 }
 
 QString Integrity::calculateAuditHash(const AuditEntry& entry){
@@ -37,10 +33,5 @@ QString Integrity::calculateAuditHash(const AuditEntry& entry){
         entry.result + "|" +
         entry.prevHash;
 
-    QByteArray hash = QCryptographicHash::hash(
-        data.toUtf8(),
-        QCryptographicHash::Sha256
-    );
-
-    return QString::fromLatin1(hash.toHex());
+    return sha256(data);
 }

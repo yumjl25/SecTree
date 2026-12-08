@@ -1,5 +1,6 @@
 #include "sql_loader.h"
 #include <QFile>
+#include <QSqlError>
 #include <QCoreApplication>
 #include <stdexcept>
 
@@ -25,4 +26,14 @@ QString loadSql(const QString& filename){
         throw std::runtime_error("SQL-файл пуст");
 
     return sql;
+}
+
+void prepareQuery(QSqlQuery& q, const QString& filename){
+    if (!q.prepare(loadSql(filename)))
+        throw std::runtime_error(q.lastError().text().toStdString());
+}
+
+void execute(QSqlQuery& q){
+    if (!q.exec())
+        throw std::runtime_error(q.lastError().text().toStdString());
 }

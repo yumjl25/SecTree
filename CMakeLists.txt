@@ -4,11 +4,13 @@ project(SecTree VERSION 0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql Network)
 
 add_executable(sectree
+    resources/theme.qrc
     src/main.cpp
     src/data/database.cpp
     src/data/sql_loader.cpp

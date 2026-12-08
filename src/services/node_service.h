@@ -6,7 +6,7 @@
 #include "model/integrity_result.h"
 #include "services/audit_service.h"
 
-class NodeService {
+class NodeService{
 private:
     NodeRepository repository;
     UserRole m_role;
@@ -14,7 +14,7 @@ private:
     QString m_login;
 
     void requireAuthor() const;
-    void validateNode(const Node& node, const QString& content) const;
+    void validateNode(const Node& node, const QString& content, const QVector<Node>& nodes) const;
     void collectSummary(int nodeId, int depth, const QVector<Node>& nodes, SectionSummary& summary) const;
 
 public:
@@ -27,7 +27,7 @@ public:
     void editNode(Node node, const QString& content);
     void removeNode(int nodeId);
     void moveNode(int nodeId, std::optional<int> parentId);
-    QVector<int> searchNodes(const QString& text, bool byContent = false) const;    
+    QVector<int> searchNodes(const QString& text, bool byContent = false) const;
     KnowledgeSummary getSummary() const;
     IntegrityResult checkIntegrity() const;
 };

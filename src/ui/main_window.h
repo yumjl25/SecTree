@@ -8,16 +8,16 @@
 #include "services/audit_service.h"
 #include <QListWidget>
 
-
 class QTreeWidget;
 class QTextBrowser;
 class QLineEdit;
 class QComboBox;
 class QTreeWidgetItem;
 class QDateEdit;
+class QDate;
 class QCheckBox;
 
-class MainWindow : public QMainWindow {
+class MainWindow : public QMainWindow{
     Q_OBJECT
 
 public:
@@ -38,6 +38,12 @@ private slots:
     void onShowAudit();
 
 private:
+    void setupToolbar();
+    void onResultClicked(QListWidgetItem* result);
+    void onDateFilterChanged(bool enabled);
+    void onDateFromChanged(const QDate& date);
+    void onDateToChanged(const QDate& date);
+    void onSortChanged(int column, Qt::SortOrder order);
     void loadTree();
     int selectedId() const;
 

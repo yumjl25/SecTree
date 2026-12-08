@@ -1,39 +1,24 @@
 #include "audit_service.h"
 #include "crypto/integrity.h"
+#include "data/transaction.h"
 
 #include <stdexcept>
 
-void AuditService::log(
-    const QString& actor,
-    const QString& action,
-    const QString& result,
-    std::optional<int> nodeId)
-{
-    AuditEntry entry;
-
-    entry.actor = actor;
-    entry.action = action;
-    entry.result = result;
-    entry.nodeId = nodeId;
-
-    repository.append(entry);
+void AuditService::log(const QString& actor, const QString& action, const QString& result, std::optional<int> nodeId){
+    Transaction transaction;
+    logInTransaction(actor, action, result, nodeId);
+    transaction.commit();
 }
 
-QVector<AuditEntry> AuditService::loadAll(
-    UserRole role) const
-{
+QVector<AuditEntry> AuditService::loadAll(UserRole role) const{
     if (role != UserRole::Author){
-        throw std::runtime_error(
-            "Доступ к журналу запрещён"
-        );
+        throw std::runtime_error("Доступ к журналу запрещён");
     }
 
     return repository.loadAll();
 }
 
-QVector<qint64> AuditService::checkIntegrity(
-    UserRole role) const
-{
+QVector<qint64> AuditService::checkIntegrity(UserRole role) const{
     QVector<AuditEntry> entries = loadAll(role);
 
     QVector<qint64> damagedEntries;
@@ -41,12 +26,9 @@ QVector<qint64> AuditService::checkIntegrity(
     QString previousHash;
 
     for (const AuditEntry& entry : entries){
-        QString actualHash =
-            Integrity::calculateAuditHash(entry);
+        QString actualHash = Integrity::calculateAuditHash(entry);
 
-        if (entry.prevHash != previousHash ||
-            entry.entryHash != actualHash)
-        {
+        if (entry.prevHash != previousHash || entry.entryHash != actualHash){
             damagedEntries.push_back(entry.id);
         }
 
@@ -56,12 +38,7 @@ QVector<qint64> AuditService::checkIntegrity(
     return damagedEntries;
 }
 
-void AuditService::logInTransaction(
-    const QString& actor,
-    const QString& action,
-    const QString& result,
-    std::optional<int> nodeId)
-{
+void AuditService::logInTransaction(const QString& actor, const QString& action, const QString& result, std::optional<int> nodeId){
     AuditEntry entry;
 
     entry.actor = actor;

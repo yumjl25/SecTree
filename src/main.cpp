@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QFile>
+#include <QIcon>
 #include <QMessageBox>
 #include <exception>
 
@@ -10,20 +12,21 @@
 
 int main(int argc, char *argv[]){
     QApplication app(argc, argv);
+    app.setStyle("Fusion");
+    app.setWindowIcon(QIcon(":/theme/logo.png"));
+    QFile theme(":/theme/style.qss");
+    if (theme.open(QIODevice::ReadOnly))
+        app.setStyleSheet(QString::fromUtf8(theme.readAll()));
 
     QString error;
 
     if (!Database::connect(error)){
-        QMessageBox::critical(
-            nullptr,
-            "Ошибка подключения к базе данных",
-            error
-        );
+        QMessageBox::critical(nullptr, "Ошибка подключения к базе данных", error);
 
         return 1;
     }
 
-    try {
+    try{
         AuthService auth;
 
         if (!auth.authorExists()){
@@ -44,11 +47,7 @@ int main(int argc, char *argv[]){
 
         if (login.role() == UserRole::Reader){
             if (!Database::connectReader(error)){
-                QMessageBox::critical(
-                    nullptr,
-                    "Ошибка подключения читателя",
-                    error
-                );
+                QMessageBox::critical(nullptr, "Ошибка подключения читателя", error);
 
                 Database::disconnect();
                 return 1;
@@ -58,10 +57,7 @@ int main(int argc, char *argv[]){
         int result;
 
         {
-            MainWindow window(
-                login.role(),
-                login.login()
-            );
+            MainWindow window(login.role(), login.login());
             window.show();
 
             result = app.exec();
@@ -70,11 +66,7 @@ int main(int argc, char *argv[]){
         if (login.role() == UserRole::Author){
             AuditService audit;
 
-            audit.log(
-                login.login(),
-                "LOGOUT",
-                "SUCCESS"
-            );
+            audit.log(login.login(), "LOGOUT", "SUCCESS");
         }
 
         Database::disconnect();
@@ -82,11 +74,7 @@ int main(int argc, char *argv[]){
         return result;
     }
     catch (const std::exception& e){
-        QMessageBox::critical(
-            nullptr,
-            "Ошибка приложения",
-            QString::fromUtf8(e.what())
-        );
+        QMessageBox::critical(nullptr, "Ошибка приложения", QString::fromUtf8(e.what()));
 
         Database::disconnect();
 

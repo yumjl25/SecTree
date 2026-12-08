@@ -3,7 +3,7 @@
 #include <QString>
 #include <QVector>
 
-struct SectionSummary {
+struct SectionSummary{
     QString title;
 
     int subsectionCount = 0;
@@ -12,7 +12,7 @@ struct SectionSummary {
     int maxDepth = 0;
 };
 
-struct KnowledgeSummary {
+struct KnowledgeSummary{
     QVector<SectionSummary> sections;
 
     int totalNodes = 0;

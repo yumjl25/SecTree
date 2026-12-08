@@ -3,26 +3,8 @@
 #include "crypto/integrity.h"
 
 #include <QSqlQuery>
-#include <QSqlDatabase>
-#include <QSqlError>
 #include <QVariant>
 #include <stdexcept>
-
-static void execute(QSqlQuery& q){
-    if (!q.exec()){
-        throw std::runtime_error(
-            q.lastError().text().toStdString()
-        );
-    }
-}
-
-static void prepareQuery(QSqlQuery& q, const QString& filename){
-    if (!q.prepare(loadSql(filename))){
-        throw std::runtime_error(
-            q.lastError().text().toStdString()
-        );
-    }
-}
 
 static QVariant parentValue(const Node& node){
     if (node.parentId.has_value()){
@@ -45,20 +27,18 @@ static void saveNodeHash(const Node& node, const QString& content){
     execute(q);
 
     if (q.numRowsAffected() == 0){
-        throw std::runtime_error(
-            "Не удалось сохранить хеш узла"
-        );
+        throw std::runtime_error("Не удалось сохранить хеш узла");
     }
 }
 
-QVector<Node> NodeRepository::loadAll() const {
+QVector<Node> NodeRepository::loadAll() const{
     QVector<Node> result;
     QSqlQuery q;
 
     prepareQuery(q, "load_nodes.sql");
     execute(q);
 
-    while (q.next()) {
+    while (q.next()){
         Node n;
 
         n.id = q.value(0).toInt();
@@ -80,7 +60,7 @@ QVector<Node> NodeRepository::loadAll() const {
     return result;
 }
 
-QString NodeRepository::articleText(int nodeId) const {
+QString NodeRepository::articleText(int nodeId) const{
     QSqlQuery q;
 
     prepareQuery(q, "article_text.sql");
@@ -92,10 +72,7 @@ QString NodeRepository::articleText(int nodeId) const {
     return q.next() ? q.value(0).toString() : QString();
 }
 
-int NodeRepository::insertNode(
-    const Node& node,
-    const QString& content)
-{
+int NodeRepository::insertNode(const Node& node, const QString& content){
     QSqlQuery q;
 
     prepareQuery(q, "insert_node.sql");
@@ -107,9 +84,7 @@ int NodeRepository::insertNode(
     execute(q);
 
     if (!q.next()){
-        throw std::runtime_error(
-            "Не удалось получить ID узла"
-        );
+        throw std::runtime_error("Не удалось получить ID узла");
     }
 
     int id = q.value(0).toInt();
@@ -121,12 +96,7 @@ int NodeRepository::insertNode(
         q.bindValue(":id", id);
         q.bindValue(":content", content);
 
-        q.bindValue(
-            ":source_filename",
-            node.sourceFilename.isEmpty()
-                ? QVariant()
-                : QVariant(node.sourceFilename)
-        );
+        q.bindValue(":source_filename", node.sourceFilename.isEmpty() ? QVariant() : QVariant(node.sourceFilename));
 
         execute(q);
         q.finish();
@@ -135,20 +105,12 @@ int NodeRepository::insertNode(
     Node savedNode = node;
     savedNode.id = id;
 
-    saveNodeHash(
-        savedNode,
-        node.type == NodeType::Article
-            ? content
-            : QString()
-    );
+    saveNodeHash(savedNode, node.type == NodeType::Article ? content : QString());
 
     return id;
 }
 
-void NodeRepository::updateNode(
-    const Node& node,
-    const QString& content)
-{
+void NodeRepository::updateNode(const Node& node, const QString& content){
     QSqlQuery q;
 
     prepareQuery(q, "update_node.sql");
@@ -171,30 +133,18 @@ void NodeRepository::updateNode(
         q.bindValue(":content", content);
         q.bindValue(":id", node.id);
 
-        q.bindValue(
-            ":source_filename",
-            node.sourceFilename.isEmpty()
-                ? QVariant()
-                : QVariant(node.sourceFilename)
-        );
+        q.bindValue(":source_filename", node.sourceFilename.isEmpty() ? QVariant() : QVariant(node.sourceFilename));
 
         execute(q);
 
         if (q.numRowsAffected() == 0){
-            throw std::runtime_error(
-                "Текст статьи не найден"
-            );
+            throw std::runtime_error("Текст статьи не найден");
         }
 
         q.finish();
     }
 
-    saveNodeHash(
-        node,
-        node.type == NodeType::Article
-            ? content
-            : QString()
-    );
+    saveNodeHash(node, node.type == NodeType::Article ? content : QString());
 }
 
 void NodeRepository::deleteNode(int nodeId){
@@ -211,10 +161,7 @@ void NodeRepository::deleteNode(int nodeId){
     }
 }
 
-QVector<int> NodeRepository::searchNodes(
-    const QString& text,
-    bool byContent) const
-{
+QVector<int> NodeRepository::searchNodes(const QString& text, bool byContent) const{
     QVector<int> result;
     QSqlQuery q;
 
@@ -223,7 +170,7 @@ QVector<int> NodeRepository::searchNodes(
 
         q.bindValue(":text", text);
     }
-    else {
+    else{
         prepareQuery(q, "search_nodes.sql");
 
         QString pattern = text;
@@ -242,41 +189,4 @@ QVector<int> NodeRepository::searchNodes(
     }
 
     return result;
-}
-
-void NodeRepository::initializeNodeHashes(){
-    QSqlDatabase db = QSqlDatabase::database();
-
-    if (!db.transaction()){
-        throw std::runtime_error(
-            db.lastError().text().toStdString()
-        );
-    }
-
-    try {
-        QVector<Node> nodes = loadAll();
-
-        for (const Node& node : nodes){
-            if (!node.nodeHash.isNull())
-                continue;
-
-            QString content;
-
-            if (node.type == NodeType::Article){
-                content = articleText(node.id);
-            }
-
-            saveNodeHash(node, content);
-        }
-
-        if (!db.commit()){
-            throw std::runtime_error(
-                db.lastError().text().toStdString()
-            );
-        }
-    }
-    catch (...){
-        db.rollback();
-        throw;
-    }
 }

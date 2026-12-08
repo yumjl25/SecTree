@@ -6,14 +6,11 @@
 
 class QLineEdit;
 
-class LoginDialog : public QDialog {
+class LoginDialog : public QDialog{
     Q_OBJECT
 
 public:
-    explicit LoginDialog(
-        bool registrationMode,
-        QWidget* parent = nullptr
-    );
+    explicit LoginDialog(bool registrationMode, QWidget* parent = nullptr);
 
     UserRole role() const;
     QString login() const;
