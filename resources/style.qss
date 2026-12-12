@@ -38,3 +38,9 @@ QWidget#navigation QScrollBar::add-line:vertical,
 QWidget#navigation QScrollBar::sub-line:vertical {height: 0;}
 QWidget#navigation QScrollBar::add-page:vertical,
 QWidget#navigation QScrollBar::sub-page:vertical {background: none;}
+QWidget#navigation QScrollBar:horizontal{ background: #203247; height: 10px; border: none; margin: 0; }
+QWidget#navigation QScrollBar::handle:horizontal{ background: #526b83; border-radius: 5px; min-width: 24px; }
+QWidget#navigation QScrollBar::add-line:horizontal{ width: 0px; }
+QWidget#navigation QScrollBar::sub-line:horizontal{ width: 0px; }
+QWidget#navigation QScrollBar::add-page:horizontal{ background: transparent; }
+QWidget#navigation QScrollBar::sub-page:horizontal{ background: transparent; }

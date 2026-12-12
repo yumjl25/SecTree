@@ -22,6 +22,7 @@
 #include <QComboBox>
 #include <exception>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QLabel>
@@ -38,6 +39,26 @@
 #include <algorithm>
 
 namespace{
+
+QString auditActionLabel(const QString& action){
+    static const QHash<QString, QString> labels = {
+        {"LOGIN", "Вход"}, {"LOGIN_FAILED", "Неудачный вход"},
+        {"LOGOUT", "Выход"}, {"ADD", "Добавление"},
+        {"EDIT", "Изменение"}, {"DELETE", "Удаление"},
+        {"MOVE", "Перемещение"}, {"EXPORT", "Экспорт"},
+        {"INTEGRITY_CHECK", "Проверка целостности"}
+    };
+    return labels.value(action, "Неизвестное действие");
+}
+
+QString auditResultLabel(const QString& result){
+    static const QHash<QString, QString> labels = {
+        {"SUCCESS", "Успешно"}, {"DAMAGED", "Нарушена целостность"},
+        {"INVALID_CREDENTIALS", "Неверный логин или пароль"},
+        {"LOCKED", "Вход заблокирован"}
+    };
+    return labels.value(result, "Неизвестный результат");
+}
 
 int compareItems(const QTreeWidgetItem& a, const QTreeWidgetItem& b, int column){
     if (column == 1){
@@ -70,7 +91,8 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
             ? "Автор"
             : "Читатель";
 
-    setWindowTitle("SecTree — " + roleName + " (" + m_login + ")");
+    const QString displayLogin = m_role == UserRole::Author ? m_login : QString("Гость");
+    setWindowTitle("SecTree — " + roleName + " (" + displayLogin + ")");
     resize(1180, 740);
     setMinimumSize(820, 540);
 
@@ -208,7 +230,7 @@ MainWindow::MainWindow(UserRole role, const QString& login, QWidget* parent) : Q
     setCentralWidget(splitter);
 
     statusBar()->showMessage("БД: подключена");
-    statusBar()->addPermanentWidget(new QLabel("●  PostgreSQL   |   " + roleName + "   |   " + m_login));
+    statusBar()->addPermanentWidget(new QLabel("●  PostgreSQL   |   " + roleName + "   |   " + displayLogin));
 
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &MainWindow::onSelectionChanged);
 
@@ -622,19 +644,44 @@ void MainWindow::onMoveNode(){
             if (node.type == NodeType::Article)
                 continue;
 
-            titles.append(node.title + " (ID: " + QString::number(node.id) + ")");
+            QStringList path;
+            const Node* current = &node;
+            QSet<int> visited;
+            while (current && !visited.contains(current->id)){
+                visited.insert(current->id);
+                path.prepend(current->title);
+                const Node* parent = nullptr;
+                if (current->parentId){
+                    for (const Node& candidate : nodes){
+                        if (candidate.id == *current->parentId){
+                            parent = &candidate;
+                            break;
+                        }
+                    }
+                }
+                current = parent;
+            }
+            titles.append(path.join(" / "));
 
             parentIds.append(node.id);
         }
 
-        bool ok;
-
-        QString selected = QInputDialog::getItem(this, "Перемещение узла", "Новый родительский узел:", titles, 0, false, &ok);
-
-        if (!ok)
+        QDialog dialog(this);
+        dialog.setWindowTitle("Перемещение узла");
+        auto* layout = new QVBoxLayout(&dialog);
+        layout->addWidget(new QLabel("Новый родительский узел:", &dialog));
+        auto* combo = new QComboBox(&dialog);
+        combo->addItems(titles);
+        layout->addWidget(combo);
+        auto* buttons = new QDialogButtonBox(&dialog);
+        buttons->addButton("Переместить", QDialogButtonBox::AcceptRole);
+        buttons->addButton("Отмена", QDialogButtonBox::RejectRole);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        if (dialog.exec() != QDialog::Accepted)
             return;
-
-        int index = titles.indexOf(selected);
+        int index = combo->currentIndex();
 
         if (index < 0)
             return;
@@ -1151,21 +1198,15 @@ void MainWindow::onCheckIntegrity(){
 
         for (const DamagedNode& node : nodes.damagedNodes){
             message +=
-                "ID узла: " +
-                QString::number(node.id) +
-                "\nНазвание: " +
+                "Название: " +
                 node.title +
                 "\nПричина: " +
                 node.reason +
                 "\n\n";
         }
 
-        for (qint64 id : damagedEntries){
-            message +=
-                "Повреждена запись журнала №" +
-                QString::number(id) +
-                "\n";
-        }
+        if (!damagedEntries.isEmpty())
+            message += "Обнаружены нарушения цепочки записей журнала.\n";
 
         QMessageBox box(this);
 
@@ -1199,10 +1240,10 @@ void MainWindow::onShowAudit(){
 
         auto* table = new QTableWidget(&dialog);
 
-        table->setColumnCount(6);
+        table->setColumnCount(4);
         table->setRowCount(entries.size());
 
-        table->setHorizontalHeaderLabels({"ID", "Дата и время", "Пользователь", "Действие", "ID узла", "Результат"});
+        table->setHorizontalHeaderLabels({"Дата и время", "Пользователь", "Действие", "Результат"});
 
         table->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
@@ -1214,17 +1255,13 @@ void MainWindow::onShowAudit(){
         for (int i = 0; i < entries.size(); ++i){
             const AuditEntry& entry = entries[i];
 
-            table->setItem(i, 0, new QTableWidgetItem(QString::number(entry.id)));
+            table->setItem(i, 0, new QTableWidgetItem(entry.eventTime.toLocalTime().toString("dd.MM.yyyy HH:mm:ss")));
 
-            table->setItem(i, 1, new QTableWidgetItem(entry.eventTime.toLocalTime().toString("dd.MM.yyyy HH:mm:ss")));
+            table->setItem(i, 1, new QTableWidgetItem(entry.actor));
 
-            table->setItem(i, 2, new QTableWidgetItem(entry.actor));
+            table->setItem(i, 2, new QTableWidgetItem(auditActionLabel(entry.action)));
 
-            table->setItem(i, 3, new QTableWidgetItem(entry.action));
-
-            table->setItem(i, 4, new QTableWidgetItem(entry.nodeId.has_value() ? QString::number(entry.nodeId.value()) : "—"));
-
-            table->setItem(i, 5, new QTableWidgetItem(entry.result));
+            table->setItem(i, 3, new QTableWidgetItem(auditResultLabel(entry.result)));
         }
 
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
