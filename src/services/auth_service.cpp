@@ -59,9 +59,7 @@ LoginResult AuthService::login(const QString& login, const QString& password, bo
         return LoginResult::InvalidCredentials;
     }
 
-    QDateTime now = QDateTime::currentDateTime();
-
-    if (user->lockedUntil.isValid() && user->lockedUntil > now){
+    if (user->locked){
         if (recordAudit){
             audit.log(user->login, "LOGIN_FAILED", "LOCKED");
         }
@@ -76,7 +74,7 @@ LoginResult AuthService::login(const QString& login, const QString& password, bo
 
         auto updatedUser = repository.findByLogin(user->login);
 
-        if (updatedUser.has_value() && updatedUser->lockedUntil.isValid() && updatedUser->lockedUntil > QDateTime::currentDateTime()){
+        if (updatedUser.has_value() && updatedUser->locked){
             if (recordAudit){
                 audit.log(user->login, "LOGIN_FAILED", "LOCKED");
             }

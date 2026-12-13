@@ -13,8 +13,10 @@
 int main(int argc, char *argv[]){
     QApplication app(argc, argv);
     app.setStyle("Fusion");
+    app.setAttribute(Qt::AA_DontShowIconsInMenus);
     app.setWindowIcon(QIcon(":/theme/logo.png"));
     QFile theme(":/theme/style.qss");
+    app.setStyleSheet(app.styleSheet() + "\nQDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }" "\nQMessageBox { dialogbuttonbox-buttons-have-icons: 0; }");
     if (theme.open(QIODevice::ReadOnly))
         app.setStyleSheet(QString::fromUtf8(theme.readAll()));
 

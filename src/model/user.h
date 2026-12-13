@@ -12,4 +12,5 @@ struct User{
     int iterations = 0;
     int failedAttempts = 0;
     QDateTime lockedUntil;
+    bool locked = false;
 };

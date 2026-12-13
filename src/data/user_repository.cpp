@@ -39,6 +39,7 @@ std::optional<User> UserRepository::findByLogin(const QString& login) const{
     user.iterations = q.value(4).toInt();
     user.failedAttempts = q.value(5).toInt();
     user.lockedUntil = q.value(6).toDateTime();
+    user.locked = q.value(7).toBool();
 
     return user;
 }

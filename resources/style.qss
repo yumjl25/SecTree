@@ -44,3 +44,160 @@ QWidget#navigation QScrollBar::add-line:horizontal{ width: 0px; }
 QWidget#navigation QScrollBar::sub-line:horizontal{ width: 0px; }
 QWidget#navigation QScrollBar::add-page:horizontal{ background: transparent; }
 QWidget#navigation QScrollBar::sub-page:horizontal{ background: transparent; }
+/* Dialog windows */
+
+QDialog, QMessageBox, QInputDialog, QFileDialog {
+    background-color: #e8eef5;
+    color: #20334a;
+}
+
+QDialog QLabel {
+    color: #20334a;
+    font-size: 13px;
+}
+
+QDialog QGroupBox {
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    margin-top: 16px;
+    padding: 14px;
+    font-weight: bold;
+}
+
+QDialog QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 6px;
+}
+
+/* Dialog buttons */
+
+QDialog QPushButton {
+    background-color: #f8fafc;
+    color: #334155;
+    border: 1px solid #b8c7d8;
+    border-radius: 7px;
+    padding: 9px 18px;
+    min-height: 20px;
+    min-width: 76px;
+}
+
+QDialog QPushButton:hover {
+    background-color: #dce8f5;
+    border-color: #7898bc;
+}
+
+QDialog QPushButton:pressed {
+    background-color: #c5d8ed;
+}
+
+QDialog QPushButton:default,
+QDialog QPushButton#primaryButton {
+    background-color: #2563a6;
+    color: #ffffff;
+    border: 1px solid #2563a6;
+    font-weight: bold;
+}
+
+QDialog QPushButton:default:hover,
+QDialog QPushButton#primaryButton:hover {
+    background-color: #1d528e;
+}
+
+QDialog QPushButton:disabled {
+    background-color: #e2e8f0;
+    color: #94a3b8;
+    border-color: #cbd5e1;
+}
+
+QDialogButtonBox {
+    dialogbuttonbox-buttons-have-icons: 0;
+}
+
+/* Input fields */
+
+QDialog QLineEdit,
+QDialog QTextEdit,
+QDialog QPlainTextEdit,
+QDialog QComboBox,
+QDialog QDateEdit,
+QDialog QSpinBox {
+    background-color: #ffffff;
+    color: #20334a;
+    border: 1px solid #b8c7d8;
+    border-radius: 7px;
+    padding: 8px;
+    selection-background-color: #2563a6;
+    selection-color: #ffffff;
+}
+
+QDialog QLineEdit:focus,
+QDialog QTextEdit:focus,
+QDialog QPlainTextEdit:focus,
+QDialog QComboBox:focus {
+    border: 1px solid #2563a6;
+}
+
+/* Tables and trees */
+
+QDialog QTableWidget,
+QDialog QTreeWidget,
+QDialog QListWidget,
+QDialog QTextBrowser {
+    background-color: #ffffff;
+    alternate-background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    gridline-color: #e2e8f0;
+    selection-background-color: #2563a6;
+    selection-color: #ffffff;
+}
+
+QDialog QHeaderView::section {
+    background-color: #20334a;
+    color: #f1f5f9;
+    padding: 10px;
+    border: none;
+    border-right: 1px solid #40556d;
+}
+
+QDialog QTableWidget::item {
+    padding: 7px;
+}
+
+/* Scrollbars */
+
+QDialog QScrollBar:vertical {
+    background-color: #e8eef5;
+    width: 10px;
+    border: none;
+    margin: 0;
+}
+
+QDialog QScrollBar::handle:vertical {
+    background-color: #9aafc5;
+    border-radius: 5px;
+    min-height: 30px;
+}
+
+QDialog QScrollBar::handle:vertical:hover {
+    background-color: #647f9d;
+}
+
+QDialog QScrollBar::add-line:vertical,
+QDialog QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+QDialog QScrollBar::add-page:vertical,
+QDialog QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+
+QToolTip {
+    background-color: #20334a;
+    color: #ffffff;
+    border: 1px solid #40556d;
+    padding: 6px;
+}
