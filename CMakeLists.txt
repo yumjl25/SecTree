@@ -38,3 +38,36 @@ add_custom_target(copy_queries ALL
 )
 
 add_dependencies(sectree copy_queries)
+
+install(TARGETS sectree RUNTIME DESTINATION bin)
+
+install(DIRECTORY queries/ DESTINATION share/sectree/queries)
+
+install(DIRECTORY sql/ DESTINATION share/sectree/sql)
+
+install(FILES packaging/sectree.desktop DESTINATION share/applications)
+
+install(PROGRAMS packaging/sectree-launcher DESTINATION bin)
+
+install(FILES resources/logo.png DESTINATION share/icons/hicolor/256x256/apps RENAME sectree.png)
+
+set(CPACK_GENERATOR "DEB")
+set(CPACK_PACKAGE_NAME "sectree")
+set(CPACK_PACKAGE_VERSION "1.0.3")
+set(CPACK_PACKAGE_CONTACT "Yulia Ushaneva")
+set(CPACK_PACKAGE_VENDOR "SecTree")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Information security knowledge base")
+
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
+
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libstdc++6, libgcc-s1, libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4), libqt6gui6t64 | libqt6gui6, libqt6network6t64 | libqt6network6, libqt6sql6t64 | libqt6sql6, libqt6widgets6t64 | libqt6widgets6, libqt6sql6-psql, qt6-qpa-plugins, docker-ce | docker.io, openssl")
+
+install(PROGRAMS packaging/sectree-setup DESTINATION bin)
+
+install(PROGRAMS sql/setup_roles.sh DESTINATION share/sectree/sql)
+
+include(CPack)

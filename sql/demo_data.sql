@@ -50,5 +50,18 @@ SELECT DISTINCT p.id,'article',d.title FROM demo d JOIN nodes s ON s.parent_id I
 INSERT INTO articles (node_id,content)
 SELECT n.id,d.content FROM demo d JOIN nodes s ON s.parent_id IS NULL AND s.title=d.section JOIN nodes p ON p.parent_id=s.id AND p.title=d.subsection JOIN nodes n ON n.parent_id=p.id AND n.title=d.title
 ON CONFLICT (node_id) DO NOTHING;
+UPDATE nodes n
+SET node_hash = encode(
+    sha256(convert_to(
+        n.id::text || '|' ||
+        COALESCE(n.parent_id::text, '') || '|' ||
+        n.node_type || '|' ||
+        n.title || '|' ||
+        COALESCE(
+            (SELECT a.content FROM articles a WHERE a.node_id = n.id), ''),
+        'UTF8'
+    )),
+    'hex'
+);
 COMMIT;
 SELECT node_type, count(*) FROM nodes GROUP BY node_type ORDER BY node_type;

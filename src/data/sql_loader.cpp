@@ -3,9 +3,13 @@
 #include <QSqlError>
 #include <QCoreApplication>
 #include <stdexcept>
+#include <QFileInfo>
 
 QString loadSql(const QString& filename){
     QString path = QCoreApplication::applicationDirPath() + "/queries/" + filename;
+    if (!QFileInfo::exists(path)){
+        path = "/usr/share/sectree/queries/" + filename;
+    }
 
     QFile file(path);
 
