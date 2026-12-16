@@ -51,7 +51,7 @@ install(PROGRAMS packaging/sectree-launcher DESTINATION bin)
 
 install(FILES resources/logo.png DESTINATION share/icons/hicolor/256x256/apps RENAME sectree.png)
 
-set(CPACK_GENERATOR "DEB")
+set(CPACK_GENERATOR "DEB;RPM")
 set(CPACK_PACKAGE_NAME "sectree")
 set(CPACK_PACKAGE_VERSION "1.0.3")
 set(CPACK_PACKAGE_CONTACT "Yulia Ushaneva")
@@ -69,5 +69,13 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libstdc++6, libgcc-s1, libqt6core6t64 (
 install(PROGRAMS packaging/sectree-setup DESTINATION bin)
 
 install(PROGRAMS sql/setup_roles.sh DESTINATION share/sectree/sql)
+
+set(CPACK_RPM_PACKAGE_NAME "sectree")
+set(CPACK_RPM_PACKAGE_LICENSE "Proprietary")
+set(CPACK_RPM_PACKAGE_GROUP "Applications/Utilities")
+set(CPACK_RPM_PACKAGE_ARCHITECTURE "x86_64")
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+set(CPACK_RPM_PACKAGE_REQUIRES "openssl")
 
 include(CPack)
