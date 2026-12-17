@@ -1,0 +1,11 @@
+#!/bin/bash
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/sectree/.env"
+
+if [ -f "$CONFIG" ]; then
+    set -a
+    source "$CONFIG"
+    set +a
+fi
+
+exec /usr/bin/sectree "$@"

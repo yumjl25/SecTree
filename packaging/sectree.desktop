@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=SecTree
+Comment=Справочно-поисковая система по информационной безопасности
+Exec=sectree-launcher
+Icon=sectree
+Terminal=false
+Categories=Education;Utility;
+StartupNotify=true

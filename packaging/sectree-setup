@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sectree"
+CONFIG="$CONFIG_DIR/.env"
+SQL_DIR="/usr/share/sectree/sql"
+
+umask 077
+mkdir -p "$CONFIG_DIR"
+
+if ! docker info >/dev/null 2>&1; then
+    echo "Docker недоступен. Проверьте установку и права доступа."
+    exit 1
+fi
+
+if docker container inspect sectree-installed >/dev/null 2>&1; then
+    echo "Контейнер уже существует. Настройка отменена."
+    exit 1
+fi
+
+if docker volume inspect sectree_installed_data >/dev/null 2>&1; then
+    echo "Том базы уже существует. Настройка отменена."
+    exit 1
+fi
+
+if [ -e "$CONFIG" ]; then
+    echo "Конфигурация уже существует: $CONFIG"
+    exit 1
+fi
+
+cat > "$CONFIG" <<EOF
+POSTGRES_DB=sectree
+POSTGRES_USER=sectree
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+DB_AUTHOR_USER=sectree_author
+DB_AUTHOR_PASSWORD=$(openssl rand -hex 24)
+DB_READER_USER=sectree_reader
+DB_READER_PASSWORD=$(openssl rand -hex 24)
+DB_HOST=127.0.0.1
+DB_PORT=5434
+EOF
+
+docker run -d \
+    --name sectree-installed \
+    --restart unless-stopped \
+    --env-file "$CONFIG" \
+    -p 127.0.0.1:5434:5432 \
+    -v sectree_installed_data:/var/lib/postgresql/data \
+    -v "$SQL_DIR/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro" \
+    -v "$SQL_DIR/roles.sql:/docker-entrypoint-initdb.d/02-roles.sql:ro" \
+    -v "$SQL_DIR/setup_roles.sh:/docker-entrypoint-initdb.d/03-setup_roles.sh:ro" \
+    -v "$SQL_DIR/demo_data.sql:/docker-entrypoint-initdb.d/04-demo_data.sql:ro" \
+    postgres:16
+
+echo "Контейнер создан. Дождитесь инициализации PostgreSQL."
+echo "Для проверки: docker logs sectree-installed"
+echo "Для запуска: sectree-launcher"
