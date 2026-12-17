@@ -37,7 +37,6 @@ REVOKE ALL PRIVILEGES ON ALL SEQUENCES
 IN SCHEMA public
 FROM sectree_author, sectree_reader;
 
--- Права автора на материалы
 
 GRANT SELECT, INSERT, UPDATE, DELETE
 ON nodes, articles
